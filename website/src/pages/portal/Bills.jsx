@@ -16,6 +16,10 @@ import { usePortalTitle } from './PortalLayout.jsx';
 
 const KEYS = ['q', 'from', 'to', 'party_id', 'status', 'payment_status', 'eway', 'source', 'min', 'max', 'sort', 'page', 'limit'];
 
+const isLocked = b => b.status === 'cancelled' || b.eway_status === 'generated';
+// Clicking a bill opens its form (edit). Locked bills open the bill view instead.
+const openPath = b => (isLocked(b) ? `/portal/bills/${b.id}` : `/portal/bills/${b.id}/edit`);
+
 export default function Bills() {
   usePortalTitle('Bills');
   const [sp, setSp] = useSearchParams();
@@ -110,15 +114,16 @@ export default function Bills() {
           <thead><tr>
             <th><input type="checkbox" checked={allSel} onChange={toggleAll} aria-label="Select all bills on this page" /></th>
             <th>Bill no.</th><th>Date</th><th>Party</th><th>Vehicle</th><th className="num">Taxable</th><th className="num">Tax</th><th className="num">Total</th>
-            <th>Status</th><th>Payment</th><th>E-way</th><th>Source</th>
+            <th>Status</th><th>Payment</th><th>E-way</th><th>Source</th><th className="nowrap">Actions</th>
           </tr></thead>
           <tbody>
-            {loading && !items.length ? <tr><td colSpan={12}><div className="spinner" /></td></tr>
-              : !items.length ? <tr><td colSpan={12} className="muted" style={{ textAlign: 'center', padding: 30 }}>No bills match these filters.</td></tr>
+            {loading && !items.length ? <tr><td colSpan={13}><div className="spinner" /></td></tr>
+              : !items.length ? <tr><td colSpan={13} className="muted" style={{ textAlign: 'center', padding: 30 }}>No bills match these filters.</td></tr>
               : items.map(b => (
-                <tr key={b.id} className={b.status === 'cancelled' ? 'cancelled' : ''}>
+                <tr key={b.id} className={`row-link ${b.status === 'cancelled' ? 'cancelled' : ''}`} title="Open bill form"
+                  onClick={e => { if (e.target.closest('a,button,input,label')) return; nav(openPath(b)); }}>
                   <td><input type="checkbox" checked={sel.has(b.id)} onChange={() => toggle(b.id)} aria-label={`Select ${b.bill_no}`} /></td>
-                  <td className="nowrap"><Link to={`/portal/bills/${b.id}`}>{b.bill_no}</Link></td>
+                  <td className="nowrap"><Link to={openPath(b)}>{b.bill_no}</Link></td>
                   <td className="nowrap">{date(b.bill_date)}</td>
                   <td><span className="one-line" title={biLabel(b.party_name_gu, b.party_name)}>{biLabel(b.party_name_gu, b.party_name)}</span>{b.party_gstin && <div className="muted" style={{ fontSize: '.78rem' }}>{b.party_gstin}</div>}</td>
                   <td className="nowrap">{b.vehicle_no}</td>
@@ -128,6 +133,12 @@ export default function Bills() {
                   <td><StatusBadge s={b.status} /></td><td><PayBadge s={b.payment_status} /></td>
                   <td><EwbBadge s={b.eway_status} no={b.eway_bill_no} /></td>
                   <td>{b.source === 'app' ? 'App' : 'Web'}</td>
+                  <td className="nowrap row-actions">
+                    {isLocked(b)
+                      ? <span className="muted" title={b.status === 'cancelled' ? 'Cancelled bills cannot be edited' : 'E-way bill generated – editing is locked'} style={{ fontSize: '.8rem', marginRight: 6 }}>Locked</span>
+                      : <Link className="btn btn-ghost btn-sm" to={`/portal/bills/${b.id}/edit`}><Icon name="edit" size={15} /> Edit</Link>}
+                    <Link className="btn btn-ghost btn-sm" to={`/portal/bills/${b.id}`}>View / Print</Link>
+                  </td>
                 </tr>
               ))}
           </tbody>

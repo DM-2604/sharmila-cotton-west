@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { SiteProvider } from './components/SiteContext.jsx';
+import { LangProvider } from './lib/i18n.jsx';
 import { AuthProvider } from './components/AuthContext.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import SiteLayout from './pages/site/SiteLayout.jsx';
@@ -19,6 +20,7 @@ const Loading = () => <div className="spinner" role="status" aria-label="Loading
 
 export default function App() {
   return (
+    <LangProvider>
     <SiteProvider>
       <ToastProvider>
         <Suspense fallback={<Loading />}>
@@ -37,5 +39,6 @@ export default function App() {
         </Suspense>
       </ToastProvider>
     </SiteProvider>
+    </LangProvider>
   );
 }

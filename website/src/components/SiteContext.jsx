@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { getSite } from '../lib/api.js';
 import { isReal, prettyPhone } from '../lib/format.js';
+import { useLang } from '../lib/i18n.jsx';
 
 const Ctx = createContext({ site: {}, loaded: false });
 
@@ -29,6 +30,7 @@ export function useSite() {
   const waDigits = intlDigits(site.whatsapp) || phoneDigits; // WhatsApp falls back to the phone number
   return {
     site, loaded, error, name,
+    nameGu: isReal(site.company_name_gu) ? site.company_name_gu : '',
     tagline: isReal(site.tagline) ? site.tagline : '',
     phone: phoneDigits ? prettyPhone(site.phone) : '',
     tel: phoneDigits ? `tel:+${phoneDigits}` : '',
@@ -38,4 +40,12 @@ export function useSite() {
     mapsUrl: isReal(site.maps_url) ? site.maps_url : '',
     about: isReal(site.about) ? site.about : '',
   };
+}
+
+/** Address in the selected language (the standard company address has a Gujarati version). */
+export function useAddress() {
+  const { address } = useSite();
+  const { lang, t } = useLang();
+  const isDefault = /^GIDC,\s*Motipura/i.test(address || '');
+  return lang === 'gu' && isDefault ? t('defaultAddress') : address;
 }

@@ -68,7 +68,7 @@ function Instanced({ geometry, material, matrices }) {
   return <instancedMesh ref={ref} args={[geometry, material, matrices.length]} />;
 }
 
-function Boll({ seed, assets, spin }) {
+export function Boll({ seed, assets, spin }) {
   const ref = useRef();
   const data = useMemo(() => buildBoll(seed), [seed]);
   useFrame((_, dt) => { if (ref.current) ref.current.rotation.y += dt * spin; });
@@ -110,7 +110,7 @@ function Rig({ pointer, children }) {
   return <group ref={ref}>{children}</group>;
 }
 
-function useAssets(mobile) {
+export function useAssets(mobile) {
   return useMemo(() => ({
     fluffGeo: makeFluffGeometry(mobile ? 20 : 32),
     fluffMat: new THREE.MeshPhysicalMaterial({ color: '#FFFDF7', roughness: 0.92, sheen: 1, sheenRoughness: 0.75, sheenColor: new THREE.Color('#FFF0D6') }),

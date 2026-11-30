@@ -143,3 +143,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .auth-card form { display: grid; gap: 14px; margin-top: 18px; }
 
 .tbl .nowrap { white-space: nowrap; }
+
+/* Bills list: whole row opens the bill form */
+.tbl tr.row-link { cursor: pointer; }
+.tbl tr.row-link:hover td { background: #FBF5E8; }
+.row-actions .btn { margin-left: 4px; padding-top: 4px; padding-bottom: 4px; }
