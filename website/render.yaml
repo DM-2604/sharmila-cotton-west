@@ -9,7 +9,7 @@ services:
     pullRequestPreviewsEnabled: false
     envVars:
       - key: VITE_API_URL
-        # Your Cloudflare Worker URL, e.g. https://scw-api.<your-subdomain>.workers.dev
+        # Your API URL on Vercel, e.g. https://sharmila-cotton-west-api.vercel.app (no trailing slash)
         sync: false
       - key: NODE_VERSION
         value: "20"
