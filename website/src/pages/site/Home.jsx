@@ -15,14 +15,19 @@ import { useLang } from '../../lib/i18n.jsx';
 import { useTitle } from './SiteLayout.jsx';
 
 // ─── Lightweight inline 3D canvas ─────────────────────────────────────────
+// Use a stable pixel height so the WebGL context initialises correctly.
+// Never put this inside a Reveal (opacity:0 on mount = zero-size canvas).
 function MiniScene({ children, height = 220 }) {
   return (
-    <div style={{ height, pointerEvents: 'none', overflow: 'hidden' }} aria-hidden="true">
+    <div
+      style={{ height, flexShrink: 0, pointerEvents: 'none', overflow: 'hidden', position: 'relative' }}
+      aria-hidden="true"
+    >
       <Canvas
         dpr={[1, 1.5]}
         camera={{ position: [0, 0.5, 3.4], fov: 40 }}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-        style={{ background: 'transparent', width: '100%', height: '100%' }}
+        style={{ background: 'transparent', position: 'absolute', inset: 0, width: '100%', height: '100%' }}
       >
         <ambientLight intensity={0.8} />
         <directionalLight position={[-2, 4, 2]} intensity={2.4} color="#FFE8C4" />
@@ -137,12 +142,12 @@ export default function Home() {
 
           <div className="hp-types__grid">
             {PRODUCT_TYPES.map(({ label, gu, desc, Scene, seed }, i) => (
-              <Reveal
+              <div
                 key={label}
-                delay={i * 80}
                 className={`hp-type-card${activeCard === i ? ' active' : ''}`}
                 onClick={() => setActiveCard(i)}
               >
+                {/* NO Reveal here — canvas must have real dimensions on mount */}
                 <div className="hp-type-card__scene">
                   <MiniScene height={190}>
                     <Float speed={1.1} floatIntensity={0.4} rotationIntensity={0.25}>
@@ -154,7 +159,7 @@ export default function Home() {
                   <h3>{lang === 'gu' ? gu : label}</h3>
                   <p>{desc}</p>
                 </div>
-              </Reveal>
+              </div>
             ))}
           </div>
         </div>

@@ -269,7 +269,13 @@
   letter-spacing: -.03em; color: var(--ink);
 }
 .hp-types__grid {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+/* On narrow screens stack vertically */
+@media (max-width: 860px) {
+  .hp-types__grid { grid-template-columns: 1fr; }
 }
 .hp-type-card {
   background: var(--off); border: 1.5px solid var(--line);
