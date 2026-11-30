@@ -63,10 +63,10 @@
   --wrap:      1200px;
 
   /* ── Shadows ─────────────────────────────────────────────────────── */
-  --sh-xs: 0 1px 2px rgba(14,30,26,.04);
-  --sh-sm: 0 1px 3px rgba(14,30,26,.05), 0 4px 12px rgba(14,30,26,.06);
-  --sh-md: 0 2px 6px rgba(14,30,26,.06), 0 12px 32px rgba(14,30,26,.08);
-  --sh-lg: 0 8px 24px rgba(14,30,26,.08), 0 32px 72px rgba(14,30,26,.14);
+  --sh-xs: 0 1px 2px rgba(26,23,20,.04);
+  --sh-sm: 0 1px 3px rgba(26,23,20,.05), 0 4px 12px rgba(26,23,20,.06);
+  --sh-md: 0 2px 6px rgba(26,23,20,.06), 0 12px 32px rgba(26,23,20,.08);
+  --sh-lg: 0 8px 24px rgba(26,23,20,.08), 0 32px 72px rgba(26,23,20,.14);
   --shadow:    var(--sh-sm);
   --shadow-lg: var(--sh-lg);
 
@@ -194,7 +194,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .badge-indigo { background: var(--sage-lt); color: var(--sage); }
 
 /* ── Modals ──────────────────────────────────────────────────────────── */
-.modal-backdrop { position: fixed; inset: 0; background: rgba(14,30,26,.55); display: grid; place-items: center; padding: 16px; z-index: 200; animation: fade .2s ease; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(26,23,20,.55); display: grid; place-items: center; padding: 16px; z-index: 200; animation: fade .2s ease; }
 .modal { background: var(--white); border-radius: var(--radius-lg); box-shadow: var(--sh-lg); width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; animation: pop .25s var(--ease); }
 .modal-wide { width: min(860px, 100%); }
 .modal header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 0; }
