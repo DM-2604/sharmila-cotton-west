@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import SiteHeader from '../../components/SiteHeader.jsx';
 import SiteFooter from '../../components/SiteFooter.jsx';
-import { SlotsProvider, SectionViewsLoader, Art3D } from '../../three/slots.jsx';
+import { SlotsProvider, SectionViewsLoader } from '../../three/slots.jsx';
 import { useLang } from '../../lib/i18n.jsx';
 import '../../styles/site.css';
 
@@ -25,22 +25,32 @@ export function useTitle(title, description) {
   const { lang } = useLang();
   useEffect(() => {
     const brand = lang === 'gu' ? 'શર્મિલા કોટન વેસ્ટ' : 'Sharmila Cotton West';
-    document.title = title ? `${title} · ${brand}` : `${brand} · ${lang === 'gu' ? 'કપાસ, હિંમતનગર, ગુજરાત' : 'Cotton Trading, Himatnagar, Gujarat'}`;
-    if (description) document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+    document.title = title
+      ? `${title} · ${brand}`
+      : `${brand} · ${lang === 'gu' ? 'કપાસ, હિંમતનગર, ગુજરાત' : 'Cotton, Himatnagar, Gujarat'}`;
+    if (description)
+      document.querySelector('meta[name="description"]')?.setAttribute('content', description);
   }, [title, description, lang]);
 }
 
-/** Page header band. `art` = 3D variant shown beside the title. */
-export function PageHero({ eyebrow, title, children, art }) {
+/**
+ * PageHero — compact dark band with title on left, unique 3D scene on right.
+ * SceneComponent: a React component that renders a Canvas (from PageScenes.jsx).
+ */
+export function PageHero({ eyebrow, title, sub, SceneComponent }) {
   return (
-    <section className="page-hero">
-      <div className={`wrap ${art ? 'with-art' : ''}`}>
-        <div className="page-hero-text">
-          {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-          <h1>{title}</h1>
-          {children && <p>{children}</p>}
+    <section className="ph-band">
+      <div className="wrap ph-band__inner">
+        <div className="ph-band__text">
+          {eyebrow && <span className="ph-eyebrow">{eyebrow}</span>}
+          <h1 className="ph-title">{title}</h1>
+          {sub && <p className="ph-sub">{sub}</p>}
         </div>
-        {art && <Art3D variant={art} className="art-hero" />}
+        {SceneComponent && (
+          <div className="ph-band__scene" aria-hidden="true">
+            <SceneComponent />
+          </div>
+        )}
       </div>
     </section>
   );

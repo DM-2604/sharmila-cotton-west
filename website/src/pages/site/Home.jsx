@@ -234,7 +234,7 @@ export default function Home() {
       {/* ══════ WHY US ═════════════════════════════════════════════════════ */}
       <section className="hp-why">
         <div className="wrap">
-          <Reveal className="hp-section-head center">
+          <Reveal className="hp-section-head">
             <span className="eyebrow">{lang === 'gu' ? 'શા માટે?' : 'Why Us'}</span>
             <h2>{lang === 'gu' ? 'ભરોસો, ગુણ, ઝડપ' : 'Quality You Can Trust'}</h2>
           </Reveal>
