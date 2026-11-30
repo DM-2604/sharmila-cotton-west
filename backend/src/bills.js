@@ -1,0 +1,262 @@
+// Bills: calculation, CRUD, filtered listing with totals, CSV export, dashboard.
+import { HttpError, json, body, required, r2, financialYear, csvEscape, istToday } from './util.js';
+import { ensureBilingual } from './translit.js';
+
+export async function getSettings(env) {
+  const { results } = await env.DB.prepare('SELECT key, value FROM settings').all();
+  return Object.fromEntries(results.map(r => [r.key, r.value]));
+}
+
+// Pure calculation used for every create/update. The client may show a preview,
+// but the server is the source of truth for all amounts.
+export function calculate(input, companyStateCode) {
+  const items = (input.items || []).map((it, i) => {
+    const qty = Number(it.qty) || 0;
+    const rate = Number(it.rate) || 0;
+    return {
+      line_no: i + 1,
+      product_id: it.product_id || null,
+      description: String(it.description || '').trim(),
+      description_gu: String(it.description_gu || '').trim() || null,
+      hsn: it.hsn || '',
+      bags: Number(it.bags) || 0,
+      qty, unit: it.unit || 'KGS', rate,
+      amount: r2(qty * rate),
+      gst_rate: Number(it.gst_rate) || 0,
+    };
+  }).filter(it => it.description && it.qty > 0);
+  if (!items.length) throw new HttpError(400, 'At least one item with description and quantity is required');
+
+  const subtotal = r2(items.reduce((s, it) => s + it.amount, 0));
+  const discount = r2(Number(input.discount) || 0);
+  const freight = r2(Number(input.freight) || 0);
+  if (discount > subtotal) throw new HttpError(400, 'Discount cannot exceed subtotal');
+  const taxable_value = r2(subtotal - discount + freight);
+
+  const pos = String(input.ship_state_code || input.party_state_code || companyStateCode || '').trim();
+  const is_igst = pos && companyStateCode && pos !== String(companyStateCode) ? 1 : 0;
+
+  // Discount and freight are spread across lines in proportion to line value.
+  let tax = 0;
+  for (const it of items) {
+    const share = subtotal ? it.amount / subtotal : 0;
+    const lineTaxable = it.amount - discount * share + freight * share;
+    tax += lineTaxable * it.gst_rate / 100;
+  }
+  tax = r2(tax);
+  const cgst = is_igst ? 0 : r2(tax / 2);
+  const sgst = is_igst ? 0 : r2(tax - cgst);
+  const igst = is_igst ? tax : 0;
+  const gross = r2(taxable_value + cgst + sgst + igst);
+  const total = Math.round(gross);
+  return { items, subtotal, discount, freight, taxable_value, is_igst, cgst, sgst, igst, round_off: r2(total - gross), total };
+}
+
+async function nextBillNo(env, settings, billDate) {
+  const prefix = `${settings.bill_prefix || 'SCW'}/${financialYear(billDate)}/`;
+  const row = await env.DB.prepare(
+    `SELECT MAX(CAST(SUBSTR(bill_no, ?) AS INTEGER)) AS n FROM bills WHERE bill_no LIKE ?`
+  ).bind(prefix.length + 1, prefix + '%').first();
+  return prefix + String((row?.n || 0) + 1).padStart(4, '0');
+}
+
+const BILL_FIELDS = ['bill_date', 'party_id', 'party_name', 'party_name_gu', 'party_gstin', 'party_address', 'party_city', 'party_state',
+  'party_state_code', 'party_pincode', 'party_phone', 'ship_to', 'ship_pincode', 'ship_state_code', 'vehicle_no',
+  'transporter_name', 'transporter_id', 'transport_mode', 'distance_km', 'lr_no', 'lr_date', 'notes', 'status', 'payment_status'];
+
+function pickBill(b) {
+  const out = {};
+  for (const f of BILL_FIELDS) if (b[f] !== undefined) out[f] = b[f] === '' ? null : b[f];
+  if (out.vehicle_no) out.vehicle_no = String(out.vehicle_no).toUpperCase().replace(/\s+/g, '');
+  if (out.party_gstin) out.party_gstin = String(out.party_gstin).toUpperCase().trim();
+  return out;
+}
+
+async function fillPartyFromMaster(env, b) {
+  if (!b.party_id) return b;
+  const p = await env.DB.prepare('SELECT * FROM parties WHERE id = ?').bind(b.party_id).first();
+  if (!p) throw new HttpError(400, 'Party not found');
+  return {
+    ...b,
+    party_name: b.party_name || p.name, party_name_gu: b.party_name_gu || p.name_gu, party_gstin: b.party_gstin ?? p.gstin, party_address: b.party_address ?? p.address,
+    party_city: b.party_city ?? p.city, party_state: b.party_state ?? p.state, party_state_code: b.party_state_code ?? p.state_code,
+    party_pincode: b.party_pincode ?? p.pincode, party_phone: b.party_phone ?? p.phone,
+  };
+}
+
+
+// Items may come without HSN / GST (the bill form doesn't show them): take them from the product master.
+async function enrichItems(env, items) {
+  items = items || [];
+  const ids = [...new Set(items.map(i => i.product_id).filter(Boolean))];
+  if (!ids.length) return Promise.all(items.map(i => ensureBilingual(env, { ...i }, 'description', 'description_gu', 'product')));
+  const { results } = await env.DB.prepare(`SELECT id, name, name_gu, hsn, gst_rate, unit FROM products WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+  const byId = Object.fromEntries(results.map(p => [p.id, p]));
+  return Promise.all(items.map(async i => {
+    const p = byId[i.product_id];
+    if (!p) return ensureBilingual(env, { ...i }, 'description', 'description_gu', 'product');
+    const sameAsProduct = !i.description || i.description === p.name || i.description === p.name_gu;
+    return { ...i, description: sameAsProduct ? p.name : i.description,
+      description_gu: i.description_gu || (sameAsProduct ? p.name_gu : null), hsn: i.hsn || p.hsn || '', gst_rate: (i.gst_rate === undefined || i.gst_rate === null || i.gst_rate === '') ? p.gst_rate : i.gst_rate, unit: i.unit || p.unit };
+  }));
+}
+
+async function writeItems(env, billId, items) {
+  const stmts = [env.DB.prepare('DELETE FROM bill_items WHERE bill_id = ?').bind(billId)];
+  for (const it of items) {
+    stmts.push(env.DB.prepare(
+      `INSERT INTO bill_items (bill_id, line_no, product_id, description, description_gu, hsn, bags, qty, unit, rate, amount, gst_rate)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(billId, it.line_no, it.product_id, it.description, it.description_gu, it.hsn, it.bags, it.qty, it.unit, it.rate, it.amount, it.gst_rate));
+  }
+  await env.DB.batch(stmts);
+}
+
+export async function getBill(env, id) {
+  const bill = await env.DB.prepare('SELECT * FROM bills WHERE id = ?').bind(id).first();
+  if (!bill) throw new HttpError(404, 'Bill not found');
+  const { results } = await env.DB.prepare('SELECT * FROM bill_items WHERE bill_id = ? ORDER BY line_no').bind(id).all();
+  return { ...bill, items: results };
+}
+
+export async function createBill(env, req, user) {
+  const input = await body(req);
+  input.items = await enrichItems(env, input.items);
+  let b = await fillPartyFromMaster(env, pickBill(input));
+  b.bill_date = b.bill_date || istToday();
+  await ensureBilingual(env, b, 'party_name', 'party_name_gu', 'name');
+  required(b, ['party_name']);
+
+  // Idempotent "Send to Website" from the mobile app: same client_ref returns the existing bill.
+  if (input.client_ref) {
+    const existing = await env.DB.prepare('SELECT id FROM bills WHERE client_ref = ?').bind(input.client_ref).first();
+    if (existing) return json({ ...(await getBill(env, existing.id)), duplicate: true });
+  }
+
+  const settings = await getSettings(env);
+  const calc = calculate({ ...input, ...b }, settings.state_code);
+  const source = input.source === 'app' ? 'app' : 'web';
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const bill_no = input.bill_no && attempt === 0 ? String(input.bill_no).trim() : await nextBillNo(env, settings, b.bill_date);
+    const row = { ...b, bill_no, client_ref: input.client_ref || null, source, created_by: user.id,
+      is_igst: calc.is_igst, subtotal: calc.subtotal, discount: calc.discount, freight: calc.freight,
+      taxable_value: calc.taxable_value, cgst: calc.cgst, sgst: calc.sgst, igst: calc.igst,
+      round_off: calc.round_off, total: calc.total };
+    const cols = Object.keys(row);
+    try {
+      const res = await env.DB.prepare(
+        `INSERT INTO bills (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`
+      ).bind(...cols.map(c => row[c] ?? null)).run();
+      const id = res.meta.last_row_id;
+      await writeItems(env, id, calc.items);
+      return json(await getBill(env, id), 201);
+    } catch (e) {
+      if (!String(e.message).includes('UNIQUE') || attempt === 2) throw e;
+      if (String(e.message).includes('client_ref')) {
+        const ex = await env.DB.prepare('SELECT id FROM bills WHERE client_ref = ?').bind(input.client_ref).first();
+        return json({ ...(await getBill(env, ex.id)), duplicate: true });
+      }
+    }
+  }
+}
+
+export async function updateBill(env, req, id) {
+  const current = await getBill(env, id);
+  if (current.status === 'cancelled') throw new HttpError(409, 'Cancelled bills cannot be edited');
+  if (current.eway_status === 'generated') throw new HttpError(409, 'E-way bill already generated; cancel it before editing');
+  const input = await body(req);
+  if (input.items) input.items = await enrichItems(env, input.items);
+  let b = await fillPartyFromMaster(env, pickBill(input));
+  if ('party_name' in b || 'party_name_gu' in b) await ensureBilingual(env, b, 'party_name', 'party_name_gu', 'name');
+  const merged = { ...current, ...b, items: input.items || current.items,
+    discount: input.discount ?? current.discount, freight: input.freight ?? current.freight };
+  const settings = await getSettings(env);
+  const calc = calculate(merged, settings.state_code);
+  const row = { ...b, is_igst: calc.is_igst, subtotal: calc.subtotal, discount: calc.discount, freight: calc.freight,
+    taxable_value: calc.taxable_value, cgst: calc.cgst, sgst: calc.sgst, igst: calc.igst,
+    round_off: calc.round_off, total: calc.total, updated_at: new Date().toISOString().replace('T', ' ').slice(0, 19) };
+  const cols = Object.keys(row);
+  await env.DB.prepare(`UPDATE bills SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`)
+    .bind(...cols.map(c => row[c] ?? null), id).run();
+  await writeItems(env, id, calc.items);
+  return json(await getBill(env, id));
+}
+
+// Filters: q (bill no / party / vehicle / e-way no), from, to, party_id, status, payment_status,
+// eway (yes|no), source (web|app), min, max, sort (date_desc|date_asc|total_desc|total_asc), page, limit
+function buildFilter(url) {
+  const p = url.searchParams;
+  const where = [], args = [];
+  if (p.get('q')) {
+    where.push('(bill_no LIKE ? OR party_name LIKE ? OR party_name_gu LIKE ? OR vehicle_no LIKE ? OR eway_bill_no LIKE ? OR party_gstin LIKE ?)');
+    const q = `%${p.get('q').trim()}%`; args.push(q, q, q, q, q, q);
+  }
+  if (p.get('from')) { where.push('bill_date >= ?'); args.push(p.get('from')); }
+  if (p.get('to')) { where.push('bill_date <= ?'); args.push(p.get('to')); }
+  if (p.get('party_id')) { where.push('party_id = ?'); args.push(Number(p.get('party_id'))); }
+  if (p.get('status')) { where.push('status = ?'); args.push(p.get('status')); }
+  if (p.get('payment_status')) { where.push('payment_status = ?'); args.push(p.get('payment_status')); }
+  if (p.get('source')) { where.push('source = ?'); args.push(p.get('source')); }
+  if (p.get('eway') === 'yes') where.push("eway_status = 'generated'");
+  if (p.get('eway') === 'no') where.push("eway_status <> 'generated'");
+  if (p.get('min')) { where.push('total >= ?'); args.push(Number(p.get('min'))); }
+  if (p.get('max')) { where.push('total <= ?'); args.push(Number(p.get('max'))); }
+  const sorts = { date_desc: 'bill_date DESC, id DESC', date_asc: 'bill_date ASC, id ASC',
+    total_desc: 'total DESC', total_asc: 'total ASC' };
+  return { sql: where.length ? 'WHERE ' + where.join(' AND ') : '', args, order: sorts[p.get('sort')] || sorts.date_desc };
+}
+
+export async function listBills(env, url) {
+  const { sql, args, order } = buildFilter(url);
+  const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 25, 1), 200);
+  const page = Math.max(Number(url.searchParams.get('page')) || 1, 1);
+  const summaryWhere = sql ? `${sql} AND status <> 'cancelled'` : "WHERE status <> 'cancelled'";
+  const [rows, summary, count] = await Promise.all([
+    env.DB.prepare(`SELECT id, bill_no, bill_date, party_name, party_name_gu, party_gstin, vehicle_no, taxable_value, cgst, sgst, igst,
+        total, status, payment_status, eway_bill_no, eway_status, source, created_at
+      FROM bills ${sql} ORDER BY ${order} LIMIT ? OFFSET ?`).bind(...args, limit, (page - 1) * limit).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS bills, COALESCE(SUM(taxable_value),0) AS taxable,
+        COALESCE(SUM(cgst+sgst+igst),0) AS tax, COALESCE(SUM(total),0) AS total FROM bills ${summaryWhere}`).bind(...args).first(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM bills ${sql}`).bind(...args).first(),
+  ]);
+  return json({ items: rows.results, page, limit, count: count.n, pages: Math.ceil(count.n / limit),
+    summary: { bills: summary.bills, taxable: r2(summary.taxable), tax: r2(summary.tax), total: r2(summary.total) } });
+}
+
+export async function exportBills(env, url) {
+  const { sql, args, order } = buildFilter(url);
+  const withItems = url.searchParams.get('items') === '1';
+  const { results } = withItems
+    ? await env.DB.prepare(`SELECT b.bill_no, b.bill_date, b.party_name, b.party_name_gu, b.party_gstin, b.party_state, b.vehicle_no,
+          b.eway_bill_no, i.line_no, i.description, i.description_gu, i.hsn, i.bags, i.qty, i.unit, i.rate, i.amount, i.gst_rate,
+          b.taxable_value, b.cgst, b.sgst, b.igst, b.total, b.status, b.payment_status
+        FROM (SELECT * FROM bills ${sql}) b JOIN bill_items i ON i.bill_id = b.id
+        ORDER BY ${order.replace(/\b(bill_date|id|total)\b/g, 'b.$1')}, i.line_no LIMIT 20000`).bind(...args).all()
+    : await env.DB.prepare(`SELECT bill_no, bill_date, party_name, party_name_gu, party_gstin, party_state, vehicle_no, eway_bill_no,
+          subtotal, discount, freight, taxable_value, cgst, sgst, igst, round_off, total, status, payment_status, source
+        FROM bills ${sql} ORDER BY ${order} LIMIT 20000`).bind(...args).all();
+  const cols = results.length ? Object.keys(results[0]) : ['bill_no'];
+  const csv = '﻿' + [cols.join(','), ...results.map(r => cols.map(c => csvEscape(r[c])).join(','))].join('\r\n');
+  const name = `scw-bills-${new Date().toISOString().slice(0, 10)}${withItems ? '-items' : ''}.csv`;
+  return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` } });
+}
+
+export async function dashboard(env) {
+  const today = istToday();
+  const monthStart = today.slice(0, 8) + '01';
+  const live = "status <> 'cancelled'";
+  const [t, m, all, monthly, top, pendingEwb] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) bills, COALESCE(SUM(total),0) total FROM bills WHERE ${live} AND bill_date = ?`).bind(today).first(),
+    env.DB.prepare(`SELECT COUNT(*) bills, COALESCE(SUM(total),0) total FROM bills WHERE ${live} AND bill_date >= ?`).bind(monthStart).first(),
+    env.DB.prepare(`SELECT COUNT(*) bills, COALESCE(SUM(total),0) total,
+        COALESCE(SUM(CASE WHEN payment_status <> 'paid' THEN total ELSE 0 END),0) unpaid FROM bills WHERE ${live}`).first(),
+    env.DB.prepare(`SELECT SUBSTR(bill_date,1,7) month, COUNT(*) bills, SUM(total) total FROM bills
+        WHERE ${live} AND bill_date >= date('now','+330 minutes','-11 months','start of month') GROUP BY month ORDER BY month`).all(),
+    env.DB.prepare(`SELECT party_name, MAX(party_name_gu) party_name_gu, COUNT(*) bills, SUM(total) total FROM bills WHERE ${live}
+        GROUP BY party_name ORDER BY total DESC LIMIT 5`).all(),
+    env.DB.prepare(`SELECT COUNT(*) n FROM bills WHERE ${live} AND eway_status <> 'generated' AND total >= 50000`).first(),
+  ]);
+  return json({ today: t, month: m, all_time: all, monthly: monthly.results, top_parties: top.results,
+    pending_eway_over_50k: pendingEwb.n });
+}

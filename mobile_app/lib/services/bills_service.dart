@@ -1,0 +1,87 @@
+import '../core/api_client.dart';
+import '../models/models.dart';
+
+/// Result of `POST /api/bills/:id/eway-bill`.
+class EwayResult {
+  final String mode; // api | json
+  final String? ewayBillNo;
+  final String? filename;
+  final Map<String, dynamic>? json;
+  final Bill? bill;
+  const EwayResult({required this.mode, this.ewayBillNo, this.filename, this.json, this.bill});
+}
+
+class EwayValidationException implements Exception {
+  final List<String> errors;
+  EwayValidationException(this.errors);
+  @override
+  String toString() => errors.join('\n');
+}
+
+class BillsService {
+  final ApiClient api;
+  BillsService(this.api);
+
+  Future<Dashboard> dashboard() async =>
+      Dashboard.fromJson(Map<String, dynamic>.from(await api.get('/api/dashboard') as Map));
+
+  Future<BillPage> list(BillFilter f, {int page = 1, int limit = 25}) async {
+    final res = await api.get('/api/bills', {...f.toQuery(), 'page': page, 'limit': limit});
+    return BillPage.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<ApiFile> export(BillFilter f, {bool withItems = false}) =>
+      api.download('/api/bills/export', {...f.toQuery(), if (withItems) 'items': 1});
+
+  Future<Bill> get(int id) async => Bill.fromJson(Map<String, dynamic>.from(await api.get('/api/bills/$id') as Map));
+
+  /// Creates a bill. Returns the bill and whether the server already had this client_ref.
+  Future<({Bill bill, bool duplicate})> create(Map<String, dynamic> payload) async {
+    final res = Map<String, dynamic>.from(await api.post('/api/bills', payload) as Map);
+    return (bill: Bill.fromJson(res), duplicate: res['duplicate'] == true);
+  }
+
+  Future<Bill> update(int id, Map<String, dynamic> payload) async =>
+      Bill.fromJson(Map<String, dynamic>.from(await api.put('/api/bills/$id', payload) as Map));
+
+  Future<Bill> setPayment(int id, String status) async =>
+      Bill.fromJson(Map<String, dynamic>.from(await api.patch('/api/bills/$id/payment', {'payment_status': status}) as Map));
+
+  Future<Bill> cancel(int id) async => Bill.fromJson(Map<String, dynamic>.from(await api.post('/api/bills/$id/cancel') as Map));
+
+  Future<void> delete(int id) => api.delete('/api/bills/$id');
+
+  Future<EwayResult> createEway(int id) async {
+    try {
+      final res = Map<String, dynamic>.from(await api.post('/api/bills/$id/eway-bill') as Map);
+      if (res['mode'] == 'api') {
+        return EwayResult(
+          mode: 'api',
+          ewayBillNo: asStr(res['eway_bill_no']),
+          bill: res['bill'] == null ? null : Bill.fromJson(Map<String, dynamic>.from(res['bill'] as Map)),
+        );
+      }
+      return EwayResult(
+        mode: 'json',
+        filename: asStr(res['filename']),
+        json: Map<String, dynamic>.from(res['json'] as Map),
+      );
+    } on ApiException catch (e) {
+      if (e.status == 422 && e.body is Map && (e.body as Map)['errors'] is List) {
+        throw EwayValidationException(((e.body as Map)['errors'] as List).map((x) => x.toString()).toList());
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> ewayJson(int id) async =>
+      Map<String, dynamic>.from(await api.get('/api/bills/$id/eway-json') as Map);
+
+  Future<Bill> saveEwayNo(int id, String no, {String? date, String? validUpto}) async => Bill.fromJson(
+        Map<String, dynamic>.from(await api.put('/api/bills/$id/eway-bill', {
+          'eway_bill_no': no,
+          if (date != null && date.isNotEmpty) 'eway_bill_date': date,
+          if (validUpto != null && validUpto.isNotEmpty) 'eway_valid_upto': validUpto,
+        }) as Map),
+      );
+}

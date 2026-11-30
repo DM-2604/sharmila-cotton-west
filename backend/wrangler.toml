@@ -1,0 +1,29 @@
+# Sharmila Cotton West API — Cloudflare Workers (free plan)
+name = "scw-api"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+[vars]
+# Comma-separated list of allowed website origins (set to your Render URL after deploy)
+ALLOWED_ORIGINS = "*"
+# E-way bill provider: "none" = JSON export mode. Set to your GSP name after configuring secrets.
+EWB_PROVIDER = "none"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "scw-db"
+database_id = "40537971-ed60-4ea0-b6b9-48d067c8e518"
+migrations_dir = "migrations"
+
+# Optional: product & gallery images (R2 free tier = 10 GB). Remove this block if R2 is not enabled.
+# [[r2_buckets]]
+# binding = "IMAGES"
+# bucket_name = "scw-images"
+
+# Optional: better Gujarati <-> English suggestions for product names (Workers AI free daily allowance).
+# Uncomment after `wrangler login`; names still work without it (built-in transliteration + learned words).
+# [ai]
+# binding = "AI"
+
+# Secrets (never commit): npx wrangler secret put JWT_SECRET
+# For GSP e-way bill API: EWB_API_BASE, EWB_CLIENT_ID, EWB_CLIENT_SECRET, EWB_USERNAME, EWB_PASSWORD, EWB_GSTIN

@@ -1,0 +1,737 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/bilingual.dart';
+import '../../core/formatters.dart';
+import '../../core/gst_states.dart';
+import '../../core/tax.dart';
+import '../../core/theme.dart';
+import '../../models/models.dart';
+import '../../services/bills_service.dart';
+import '../../services/drafts_service.dart';
+import '../../services/settings_service.dart';
+import '../../widgets/common.dart';
+import '../../widgets/pickers.dart';
+import 'bill_detail_screen.dart';
+
+/// New bill (optionally from a local draft) or edit of an existing bill.
+///
+/// New bills: "Save draft" keeps the bill on the phone; "Send to Website" posts it with
+/// `source: app` and the draft's `client_ref`, so a retry never creates a duplicate.
+class BillFormScreen extends StatefulWidget {
+  final LocalDraft? draft;
+  final Bill? bill;
+  const BillFormScreen({super.key, this.draft, this.bill});
+
+  @override
+  State<BillFormScreen> createState() => _BillFormScreenState();
+}
+
+class _ItemRow {
+  int? productId;
+  String description;
+  String descriptionGu;
+  String hsn;
+  double gstRate;
+  String unit;
+  final bags = TextEditingController();
+  final qty = TextEditingController();
+  final rate = TextEditingController();
+
+  _ItemRow({this.productId, this.description = '', this.descriptionGu = '', this.hsn = '', this.gstRate = 0, this.unit = 'KGS'});
+
+  factory _ItemRow.fromItem(BillItem it) => _ItemRow(
+        productId: it.productId,
+        description: it.description,
+        descriptionGu: it.descriptionGu,
+        hsn: it.hsn,
+        gstRate: it.gstRate,
+        unit: it.unit,
+      )
+        ..bags.text = it.bags == 0 ? '' : Fmt.rate(it.bags)
+        ..qty.text = it.qty == 0 ? '' : Fmt.rate(it.qty)
+        ..rate.text = it.rate == 0 ? '' : Fmt.rate(it.rate);
+
+  void applyProduct(Product p) {
+    productId = p.id;
+    description = p.name;
+    descriptionGu = p.nameGu;
+    hsn = p.hsn;
+    gstRate = p.gstRate;
+    unit = p.unit.isEmpty ? 'KGS' : p.unit;
+    if (p.rate > 0) rate.text = Fmt.rate(p.rate);
+  }
+
+  bool get hasProduct => clean(description).isNotEmpty || clean(descriptionGu).isNotEmpty;
+  String get label => bilingualLabel(descriptionGu, description);
+
+  TaxLine toTaxLine() => TaxLine(
+        description: hasProduct ? 'x' : '',
+        hsn: hsn,
+        qty: parseNum(qty.text),
+        rate: parseNum(rate.text),
+        gstRate: gstRate,
+      );
+
+  Map<String, dynamic> toJson() {
+    final en = clean(description);
+    final gu = clean(descriptionGu);
+    return {
+      'product_id': productId,
+      // The server requires `description`; fall back to the Gujarati name when there is no English one.
+      'description': en.isNotEmpty ? en : gu,
+      'description_gu': gu,
+      'hsn': clean(hsn),
+      'bags': parseNum(bags.text),
+      'qty': parseNum(qty.text),
+      'unit': unit,
+      'rate': parseNum(rate.text),
+      'gst_rate': gstRate,
+    };
+  }
+
+  void dispose() {
+    bags.dispose();
+    qty.dispose();
+    rate.dispose();
+  }
+}
+
+class _BillFormScreenState extends State<BillFormScreen> {
+  final _form = GlobalKey<FormState>();
+  late String _clientRef;
+  bool _dirty = false;
+  bool _saving = false;
+
+  DateTime _date = DateTime.now();
+  Party? _party;
+  final List<_ItemRow> _items = [];
+  final _discount = TextEditingController();
+  final _freight = TextEditingController();
+  final _vehicle = TextEditingController();
+  final _transporter = TextEditingController();
+  final _transporterId = TextEditingController();
+  String _mode = '1';
+  final _distance = TextEditingController();
+  final _lrNo = TextEditingController();
+  DateTime? _lrDate;
+  final _shipTo = TextEditingController();
+  final _shipPin = TextEditingController();
+  String _shipState = '';
+  final _notes = TextEditingController();
+  String _status = 'final';
+  String _payment = 'unpaid';
+
+  bool get _isEdit => widget.bill != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _clientRef = widget.draft?.clientRef ?? DraftsService.newClientRef();
+    if (widget.bill != null) {
+      _loadFrom(widget.bill!.raw, widget.bill!.items);
+    } else if (widget.draft != null) {
+      _loadFrom(widget.draft!.payload, widget.draft!.items);
+    }
+    if (_items.isEmpty) _items.add(_ItemRow());
+    context.read<SettingsService>().load().catchError((_) => <String, String>{});
+  }
+
+  void _loadFrom(Map<String, dynamic> j, List<BillItem> items) {
+    String s(String k) => asStr(j[k]);
+    _date = Fmt.parseIso(s('bill_date')) ?? DateTime.now();
+    if (s('party_name').isNotEmpty || s('party_name_gu').isNotEmpty) {
+      _party = Party(
+        id: asIntOrNull(j['party_id']),
+        name: s('party_name'),
+        nameGu: s('party_name_gu'),
+        gstin: s('party_gstin'),
+        address: s('party_address'),
+        city: s('party_city'),
+        state: s('party_state'),
+        stateCode: s('party_state_code'),
+        pincode: s('party_pincode'),
+        phone: s('party_phone'),
+      );
+    }
+    _items.addAll(items.map(_ItemRow.fromItem));
+    _discount.text = asDouble(j['discount']) == 0 ? '' : Fmt.rate(asDouble(j['discount']));
+    _freight.text = asDouble(j['freight']) == 0 ? '' : Fmt.rate(asDouble(j['freight']));
+    _vehicle.text = s('vehicle_no');
+    _transporter.text = s('transporter_name');
+    _transporterId.text = s('transporter_id');
+    _mode = s('transport_mode').isEmpty ? '1' : s('transport_mode');
+    _distance.text = asInt(j['distance_km']) == 0 ? '' : '${asInt(j['distance_km'])}';
+    _lrNo.text = s('lr_no');
+    _lrDate = Fmt.parseIso(s('lr_date'));
+    _shipTo.text = s('ship_to');
+    _shipPin.text = s('ship_pincode');
+    _shipState = s('ship_state_code');
+    _notes.text = s('notes');
+    _status = s('status').isEmpty ? 'final' : s('status');
+    _payment = s('payment_status').isEmpty ? 'unpaid' : s('payment_status');
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_discount, _freight, _vehicle, _transporter, _transporterId, _distance, _lrNo, _shipTo, _shipPin, _notes]) {
+      c.dispose();
+    }
+    for (final i in _items) {
+      i.dispose();
+    }
+    super.dispose();
+  }
+
+  void _touch() => setState(() => _dirty = true);
+
+  BillTotals _totals(String companyState) => calculateBill(
+        items: _items.map((e) => e.toTaxLine()).toList(),
+        discount: parseNum(_discount.text),
+        freight: parseNum(_freight.text),
+        shipStateCode: _shipState,
+        partyStateCode: _party?.stateCode,
+        companyStateCode: companyState,
+      );
+
+  Map<String, dynamic> _payload() {
+    final p = _party;
+    String? n(String? s) => nullIfEmpty(s);
+    return {
+      'bill_date': Fmt.isoDate(_date),
+      'party_id': p?.id,
+      'party_name': clean(p?.name).isNotEmpty ? clean(p?.name) : clean(p?.nameGu),
+      'party_name_gu': clean(p?.nameGu),
+      'party_gstin': n(p?.gstin),
+      'party_address': n(cleanMultiline(p?.address)),
+      'party_city': n(p?.city),
+      'party_state': n(p?.state),
+      'party_state_code': n(p?.stateCode),
+      'party_pincode': n(p?.pincode),
+      'party_phone': n(p?.phone),
+      'ship_to': n(cleanMultiline(_shipTo.text)),
+      'ship_pincode': n(_shipPin.text.replaceAll(' ', '')),
+      'ship_state_code': n(_shipState),
+      'vehicle_no': n(_vehicle.text.toUpperCase().replaceAll(RegExp(r'\s+'), '')),
+      'transporter_name': n(_transporter.text),
+      'transporter_id': n(_transporterId.text.toUpperCase().replaceAll(' ', '')),
+      'transport_mode': _mode,
+      'distance_km': parseNum(_distance.text).round(),
+      'lr_no': n(_lrNo.text),
+      'lr_date': _lrDate == null ? null : Fmt.isoDate(_lrDate!),
+      'discount': parseNum(_discount.text),
+      'freight': parseNum(_freight.text),
+      'notes': n(cleanMultiline(_notes.text)),
+      'status': _status,
+      'payment_status': _payment,
+      'source': 'app',
+      'items': _items.where((i) => i.hasProduct && parseNum(i.qty.text) > 0).map((i) => i.toJson()).toList(),
+    };
+  }
+
+  String? _validateForSend() {
+    if (_party == null) return 'Select the customer';
+    final valid = _items.where((i) => i.hasProduct && parseNum(i.qty.text) > 0);
+    if (valid.isEmpty) return 'Add at least one item with a product and quantity';
+    if (_items.any((i) => i.hasProduct && parseNum(i.qty.text) <= 0)) return 'Enter the quantity for every item';
+    final t = _totals(context.read<SettingsService>().companyStateCode);
+    if (t.error != null) return t.error;
+    return null;
+  }
+
+  Future<void> _saveDraft({bool close = true}) async {
+    await context.read<DraftsService>().save(_clientRef, _payload());
+    _dirty = false;
+    if (!mounted) return;
+    showSnack(context, 'Saved on this phone as a draft');
+    if (close) Navigator.pop(context);
+  }
+
+  Future<void> _send() async {
+    if (!_form.currentState!.validate()) return;
+    final err = _validateForSend();
+    if (err != null) return showSnack(context, err, error: true);
+    final drafts = context.read<DraftsService>();
+    final bills = context.read<BillsService>();
+    setState(() => _saving = true);
+    // Keep a local copy first: if the network fails the bill is not lost, and the same
+    // client_ref makes the next attempt safe.
+    await drafts.save(_clientRef, _payload());
+    try {
+      final r = await drafts.send(bills, drafts.find(_clientRef)!);
+      _dirty = false;
+      if (!mounted) return;
+      showSnack(context, r.duplicate ? 'Already on the website: ${r.bill.billNo}' : 'Sent to website: ${r.bill.billNo}');
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => BillDetailScreen(billId: r.bill.id)));
+    } catch (e) {
+      _dirty = false;
+      if (mounted) {
+        showSnack(context, '${errorText(e)}\nThe bill is kept as a draft — send it again later.', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _update() async {
+    if (!_form.currentState!.validate()) return;
+    final err = _validateForSend();
+    if (err != null) return showSnack(context, err, error: true);
+    final bills = context.read<BillsService>();
+    final payload = _payload()..remove('source');
+    setState(() => _saving = true);
+    try {
+      await bills.update(widget.bill!.id, payload);
+      _dirty = false;
+      if (mounted) {
+        showSnack(context, 'Bill updated');
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _onPop() async {
+    if (!_dirty) return Navigator.pop(context);
+    final r = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Unsaved changes'),
+        content: Text(_isEdit ? 'Discard your changes to this bill?' : 'Keep this bill as a draft on the phone?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, 'discard'), child: const Text('Discard')),
+          if (!_isEdit) FilledButton(onPressed: () => Navigator.pop(c, 'draft'), child: const Text('Save draft')),
+          if (_isEdit) FilledButton(onPressed: () => Navigator.pop(c, 'stay'), child: const Text('Keep editing')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (r == 'discard') Navigator.pop(context);
+    if (r == 'draft') _saveDraft();
+  }
+
+  Future<void> _choosePartyFor() async {
+    final p = await pickParty(context);
+    if (p != null) {
+      setState(() => _party = p);
+      _touch();
+    }
+  }
+
+  Future<void> _chooseProduct(_ItemRow row) async {
+    final p = await pickProduct(context);
+    if (p != null) {
+      setState(() => row.applyProduct(p));
+      _touch();
+    }
+  }
+
+  // ---------------- UI ----------------
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsService>();
+    final totals = _totals(settings.companyStateCode);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onPop();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_isEdit ? 'Edit ${widget.bill!.billNo}' : (widget.draft != null ? 'Draft bill' : 'New bill')),
+          actions: [
+            if (!_isEdit && widget.draft != null)
+              IconButton(
+                tooltip: 'Delete draft',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final drafts = context.read<DraftsService>();
+                  if (await confirm(context, 'Delete draft?', 'This draft is only on this phone and will be removed.',
+                      ok: 'Delete', destructive: true)) {
+                    await drafts.remove(_clientRef);
+                    if (mounted) Navigator.pop(this.context);
+                  }
+                },
+              ),
+          ],
+        ),
+        body: Form(
+          key: _form,
+          onChanged: _touch,
+          child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 24), children: [
+            const SectionTitle('Customer'),
+            _partyCard(),
+            const SectionTitle('Bill'),
+            Row(children: [
+              Expanded(
+                child: _dateField('Bill date', _date, (d) => setState(() => _date = d ?? _date)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _payment,
+                  decoration: const InputDecoration(labelText: 'Payment'),
+                  items: const [
+                    DropdownMenuItem(value: 'unpaid', child: Text('Unpaid')),
+                    DropdownMenuItem(value: 'partial', child: Text('Part paid')),
+                    DropdownMenuItem(value: 'paid', child: Text('Paid')),
+                  ],
+                  onChanged: (v) => setState(() => _payment = v ?? 'unpaid'),
+                ),
+              ),
+            ]),
+            SectionTitle('Items',
+                trailing: TextButton.icon(
+                  onPressed: () => setState(() => _items.add(_ItemRow())),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add item'),
+                )),
+            for (var i = 0; i < _items.length; i++) _itemCard(i),
+            const SectionTitle('Charges'),
+            Row(children: [
+              Expanded(child: _numField(_discount, 'Discount (₹)')),
+              const SizedBox(width: 10),
+              Expanded(child: _numField(_freight, 'Freight (₹)')),
+            ]),
+            _transportSection(),
+            const SectionTitle('Notes'),
+            TextFormField(controller: _notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Notes (optional)')),
+            if (_isEdit || widget.draft != null || _status == 'draft') ...[
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Mark as draft on the website'),
+                subtitle: const Text('Draft bills cannot get an e-way bill'),
+                value: _status == 'draft',
+                onChanged: (v) => setState(() => _status = v ? 'draft' : 'final'),
+              ),
+            ],
+            const SectionTitle('Total'),
+            _totalsCard(totals),
+          ]),
+        ),
+        bottomNavigationBar: _actions(),
+      ),
+    );
+  }
+
+  Widget _actions() => SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: AppColors.line))),
+          child: _isEdit
+              ? FilledButton.icon(
+                  onPressed: _saving ? null : _update,
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Update bill'),
+                )
+              : Row(children: [
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      onPressed: _saving ? null : () => _saveDraft(),
+                      icon: const Icon(Icons.save_outlined),
+                      label: const Text('Save draft'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 3,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.gold, minimumSize: const Size(48, 52)),
+                      onPressed: _saving ? null : _send,
+                      icon: _saving
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.cloud_upload_outlined),
+                      label: const Text('Send to Website'),
+                    ),
+                  ),
+                ]),
+        ),
+      );
+
+  Widget _partyCard() {
+    final p = _party;
+    if (p == null) {
+      return Panel(
+        onTap: _choosePartyFor,
+        child: const Row(children: [
+          Icon(Icons.person_add_alt_1_outlined, color: AppColors.indigo),
+          SizedBox(width: 12),
+          Expanded(child: Text('Select customer / ગ્રાહક પસંદ કરો', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.indigo))),
+          Icon(Icons.chevron_right),
+        ]),
+      );
+    }
+    final details = [
+      [p.city, stateLabel(p.stateCode, p.state)].where((e) => e.isNotEmpty).join(', '),
+      if (p.gstin.isNotEmpty) 'GSTIN ${p.gstin}',
+      if (p.pincode.isNotEmpty) 'PIN ${p.pincode}',
+    ].where((e) => e.isNotEmpty).join(' · ');
+    return Panel(
+      onTap: _choosePartyFor,
+      child: Row(children: [
+        const CircleAvatar(backgroundColor: AppColors.linen, child: Icon(Icons.person, color: AppColors.indigo)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            BilingualOptionText(p.label),
+            if (details.isNotEmpty) Text(details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+          ]),
+        ),
+        const Text('Change', style: TextStyle(color: AppColors.indigo, fontWeight: FontWeight.w600)),
+      ]),
+    );
+  }
+
+  Widget _itemCard(int index) {
+    final row = _items[index];
+    final amount = r2(parseNum(row.qty.text) * parseNum(row.rate.text));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Panel(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+        child: Column(children: [
+          Row(children: [
+            CircleAvatar(
+              radius: 12,
+              backgroundColor: AppColors.indigo,
+              child: Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _chooseProduct(row),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: row.hasProduct ? AppColors.cotton : AppColors.linen,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.line),
+                  ),
+                  child: Row(children: [
+                    Expanded(
+                      child: row.hasProduct
+                          ? BilingualOptionText(row.label)
+                          : const Text('Select product / ઉત્પાદન', style: TextStyle(color: AppColors.indigo, fontWeight: FontWeight.w600)),
+                    ),
+                    const Icon(Icons.arrow_drop_down, color: AppColors.indigo),
+                  ]),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Remove item',
+              icon: const Icon(Icons.close, color: AppColors.muted),
+              onPressed: _items.length == 1
+                  ? null
+                  : () => setState(() {
+                        _items.removeAt(index).dispose();
+                        _dirty = true;
+                      }),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(flex: 2, child: _numField(row.bags, 'Bags', decimals: false)),
+            const SizedBox(width: 8),
+            Expanded(flex: 3, child: _numField(row.qty, 'Qty (${row.unit})')),
+            const SizedBox(width: 8),
+            Expanded(flex: 3, child: _numField(row.rate, 'Rate ₹')),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            DropdownButton<String>(
+              value: productUnits.contains(row.unit) ? row.unit : null,
+              hint: Text(row.unit),
+              isDense: true,
+              underline: const SizedBox.shrink(),
+              items: [for (final u in productUnits) DropdownMenuItem(value: u, child: Text(u, style: const TextStyle(fontSize: 13)))],
+              onChanged: (v) => setState(() {
+                row.unit = v ?? row.unit;
+                _dirty = true;
+              }),
+            ),
+            const Spacer(),
+            const Text('Amount  ', style: TextStyle(color: AppColors.muted)),
+            Text(Fmt.money(amount), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.indigo)),
+            const SizedBox(width: 6),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Widget _transportSection() => Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Panel(
+            padding: EdgeInsets.zero,
+            child: ExpansionTile(
+              initiallyExpanded: _vehicle.text.isNotEmpty || _transporter.text.isNotEmpty || _shipTo.text.isNotEmpty,
+              leading: const Icon(Icons.local_shipping_outlined, color: AppColors.indigo),
+              title: const Text('Transport & e-way details', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                _vehicle.text.isEmpty ? 'Vehicle, transporter, LR, ship-to' : _vehicle.text.toUpperCase(),
+                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+              children: [
+                TextFormField(
+                  controller: _vehicle,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+                    TextInputFormatter.withFunction((o, n) => n.copyWith(text: n.text.toUpperCase())),
+                  ],
+                  decoration: const InputDecoration(labelText: 'Vehicle no.', hintText: 'GJ09AB1234'),
+                ),
+                const SizedBox(height: 10),
+                TextFormField(controller: _transporter, decoration: const InputDecoration(labelText: 'Transporter name')),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _transporterId,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(labelText: 'Transporter ID (GSTIN)'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: transportModes.containsKey(_mode) ? _mode : '1',
+                      decoration: const InputDecoration(labelText: 'Mode'),
+                      items: [for (final e in transportModes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                      onChanged: (v) => setState(() => _mode = v ?? '1'),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child: _numField(_distance, 'Distance (km)', decimals: false, helper: '0 = auto by PIN')),
+                  const SizedBox(width: 10),
+                  Expanded(child: TextFormField(controller: _lrNo, decoration: const InputDecoration(labelText: 'LR no.'))),
+                ]),
+                const SizedBox(height: 10),
+                _dateField('LR date', _lrDate, (d) => setState(() => _lrDate = d), optional: true),
+                const SizedBox(height: 16),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Ship to (leave empty if same as customer)', style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(controller: _shipTo, maxLines: 2, decoration: const InputDecoration(labelText: 'Ship-to address')),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _shipPin,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                      decoration: const InputDecoration(labelText: 'Ship-to PIN'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _shipState,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Ship-to state'),
+                      items: [
+                        const DropdownMenuItem(value: '', child: Text('Same as customer')),
+                        for (final e in gstStates.entries)
+                          DropdownMenuItem(value: e.key, child: Text('${e.value} (${e.key})', overflow: TextOverflow.ellipsis)),
+                      ],
+                      onChanged: (v) => setState(() => _shipState = v ?? ''),
+                    ),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _totalsCard(BillTotals t) {
+    final rates = _items.where((i) => i.hasProduct && i.gstRate > 0).map((i) => i.gstRate).toSet();
+    final single = rates.length == 1 ? rates.first : null;
+    String withRate(String n, double? r) => r == null ? n : '$n @ ${Fmt.rate(r)}%';
+    final pos = placeOfSupply(
+        shipStateCode: _shipState, partyStateCode: _party?.stateCode, companyStateCode: context.read<SettingsService>().companyStateCode);
+    return Panel(
+      child: Column(children: [
+        InfoRow('Sub total', Fmt.money(t.subtotal)),
+        if (t.discount > 0) InfoRow('Discount', '− ${Fmt.money(t.discount)}'),
+        if (t.freight > 0) InfoRow('Freight', Fmt.money(t.freight)),
+        const Divider(height: 16),
+        InfoRow(t.tax > 0 ? 'Taxable value' : 'Net value', Fmt.money(t.taxableValue), strong: true),
+        // Zero tax rows are hidden, as on the bill.
+        if (t.cgst > 0) InfoRow(withRate('CGST', single == null ? null : single / 2), Fmt.money(t.cgst)),
+        if (t.sgst > 0) InfoRow(withRate('SGST', single == null ? null : single / 2), Fmt.money(t.sgst)),
+        if (t.igst > 0) InfoRow(withRate('IGST', single), Fmt.money(t.igst)),
+        if (t.roundOff != 0) InfoRow('Round off', Fmt.signed(t.roundOff)),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [
+            const Text('GRAND TOTAL', style: TextStyle(color: Colors.white, letterSpacing: 1.5, fontWeight: FontWeight.w600, fontSize: 12)),
+            const Spacer(),
+            Text(Fmt.money(t.total), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 20)),
+          ]),
+        ),
+        if (t.error != null) ...[
+          const SizedBox(height: 8),
+          Text(t.error!, style: const TextStyle(color: AppColors.rose)),
+        ],
+        if (t.tax > 0 && pos.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('Place of supply: ${stateLabel(pos)} · ${t.isIgst ? 'IGST (inter-state)' : 'CGST + SGST'}',
+              style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        ],
+        const SizedBox(height: 4),
+        const Text('Preview — the website calculates the final amounts.', style: TextStyle(color: AppColors.muted, fontSize: 11.5)),
+      ]),
+    );
+  }
+
+  Widget _numField(TextEditingController c, String label, {bool decimals = true, String? helper}) => TextFormField(
+        controller: c,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimals),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(decimals ? r'[0-9.,]' : r'[0-9]'))],
+        decoration: InputDecoration(labelText: label, helperText: helper),
+        onChanged: (_) => setState(() {}),
+      );
+
+  Widget _dateField(String label, DateTime? value, void Function(DateTime?) onPick, {bool optional = false}) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () async {
+          final d = await showDatePicker(
+            context: context,
+            initialDate: value ?? DateTime.now(),
+            firstDate: DateTime(2020),
+            lastDate: DateTime(DateTime.now().year + 1, 12, 31),
+          );
+          if (d != null) {
+            onPick(d);
+            _touch();
+          }
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            suffixIcon: optional && value != null
+                ? IconButton(icon: const Icon(Icons.close, size: 18), onPressed: () => onPick(null))
+                : const Icon(Icons.calendar_today, size: 18),
+          ),
+          child: Text(value == null ? '—' : Fmt.dateOf(value)),
+        ),
+      );
+}

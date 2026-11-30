@@ -1,0 +1,84 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+
+import '../core/api_client.dart';
+import '../services/products_service.dart';
+import 'common.dart';
+
+/// Lets the user take/choose a photo and uploads it (`POST /api/uploads`).
+/// When image storage is not configured (501) — or on request — asks for an image URL instead.
+/// Returns the image URL, or null if cancelled.
+Future<String?> pickAndUploadImage(BuildContext context, {required String folder}) async {
+  final source = await showModalBottomSheet<String>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Take photo'), onTap: () => Navigator.pop(c, 'camera')),
+        ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Choose from gallery'), onTap: () => Navigator.pop(c, 'gallery')),
+        ListTile(leading: const Icon(Icons.link), title: const Text('Paste image URL'), onTap: () => Navigator.pop(c, 'url')),
+      ]),
+    ),
+  );
+  if (source == null || !context.mounted) return null;
+  if (source == 'url') return askImageUrl(context);
+
+  final XFile? picked;
+  try {
+    picked = await ImagePicker().pickImage(
+      source: source == 'camera' ? ImageSource.camera : ImageSource.gallery,
+      maxWidth: 2000,
+      maxHeight: 2000,
+      imageQuality: 85,
+    );
+  } catch (e) {
+    if (context.mounted) showSnack(context, 'Could not open the ${source == 'camera' ? 'camera' : 'gallery'}: $e', error: true);
+    return null;
+  }
+  if (picked == null || !context.mounted) return null;
+
+  final uploader = context.read<UploadService>();
+  try {
+    showDialog<void>(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+    final url = await uploader.uploadImage(File(picked.path), folder: folder);
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    return url;
+  } on ApiException catch (e) {
+    if (!context.mounted) return null;
+    Navigator.of(context, rootNavigator: true).pop();
+    if (e.status == 501) {
+      showSnack(context, 'Photo upload is not set up on the server yet. Paste an image URL instead.');
+      return askImageUrl(context);
+    }
+    showSnack(context, e.message, error: true);
+    return null;
+  }
+}
+
+Future<String?> askImageUrl(BuildContext context) async {
+  final ctrl = TextEditingController();
+  final r = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Image URL'),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(hintText: 'https://…/photo.jpg'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(c, ctrl.text.trim()), child: const Text('Use URL')),
+      ],
+    ),
+  );
+  if (r == null || r.isEmpty) return null;
+  if (!(r.startsWith('http://') || r.startsWith('https://') || r.startsWith('/'))) {
+    if (context.mounted) showSnack(context, 'Enter a full URL starting with https://', error: true);
+    return null;
+  }
+  return r;
+}

@@ -1,0 +1,45 @@
+import 'package:flutter/material.dart';
+
+import '../bills/bills_screen.dart';
+import '../gallery/gallery_screen.dart';
+import '../products/products_screen.dart';
+import '../settings/settings_screen.dart';
+import 'dashboard_screen.dart';
+
+/// Bottom-navigation shell. Tabs keep their state while switching.
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
+
+  static HomeShellState? of(BuildContext context) => context.findAncestorStateOfType<HomeShellState>();
+
+  @override
+  State<HomeShell> createState() => HomeShellState();
+}
+
+class HomeShellState extends State<HomeShell> {
+  int _index = 0;
+
+  void go(int i) => setState(() => _index = i);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: IndexedStack(index: _index, children: const [
+          DashboardScreen(),
+          BillsScreen(),
+          ProductsScreen(),
+          GalleryScreen(),
+          SettingsScreen(),
+        ]),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: go,
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard), label: 'Home'),
+            NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Bills'),
+            NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Products'),
+            NavigationDestination(icon: Icon(Icons.photo_library_outlined), selectedIcon: Icon(Icons.photo_library), label: 'Gallery'),
+            NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
+          ],
+        ),
+      );
+}

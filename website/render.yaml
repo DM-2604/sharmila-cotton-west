@@ -1,0 +1,23 @@
+# Render Blueprint — Sharmila Cotton West website (free Static Site)
+services:
+  - type: web
+    name: sharmila-cotton-west
+    runtime: static
+    rootDir: website
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    pullRequestPreviewsEnabled: false
+    envVars:
+      - key: VITE_API_URL
+        # Your Cloudflare Worker URL, e.g. https://scw-api.<your-subdomain>.workers.dev
+        sync: false
+      - key: NODE_VERSION
+        value: "20"
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

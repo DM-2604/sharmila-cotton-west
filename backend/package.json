@@ -1,0 +1,14 @@
+{
+  "name": "scw-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:local": "wrangler d1 migrations apply scw-db --local",
+    "db:remote": "wrangler d1 migrations apply scw-db --remote",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
+}
