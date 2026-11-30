@@ -1,13 +1,16 @@
-/* Design tokens — docs/COLOR_PALETTE.md */
+/* Design tokens — theme "Cloud & Sage" (docs/COLOR_PALETTE.md).
+   Token names are kept from the first version so existing code keeps working:
+   --indigo = primary (sage), --indigo-deep = deep forest, --gold = sand accent, --cotton = page background. */
 :root {
-  --cotton: #FBF8F2; --linen: #F1EAD9; --indigo: #1F3A5F; --indigo-deep: #13243D; --gold: #C8963E;
-  --leaf: #4F7A4A; --seed: #6B4E3D; --rose: #B5485F; --ink: #1B1F27; --muted: #6B7280; --line: #E3DCCB;
-  --surface: #FFFFFF; --bg: var(--cotton); --text: var(--ink); --primary: var(--indigo);
-  --font-head: 'Playfair Display', 'Noto Sans Gujarati', Georgia, 'Times New Roman', serif;
-  --font-body: Inter, 'Noto Sans Gujarati', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --sage: #3F7D6B; --sage-600: #356B5C; --sage-100: #E6EEEA; --forest: #1E3D34; --sand: #D9A85B; --sand-100: #F6EBD6; --cloud: #F4F7F5;
+  --cotton: var(--cloud); --linen: var(--sage-100); --indigo: var(--sage); --indigo-deep: var(--forest); --gold: var(--sand);
+  --leaf: #2F8F5B; --seed: #7A6A52; --rose: #C0504D; --ink: #0F1B17; --muted: #5E6F69; --line: #DDE6E1;
+  --surface: #FFFFFF; --bg: var(--cotton); --text: var(--ink); --primary: var(--sage);
+  --font-head: 'Plus Jakarta Sans', 'Noto Sans Gujarati', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Noto Sans Gujarati', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --radius: 14px; --radius-sm: 9px;
-  --shadow: 0 1px 2px rgba(19,36,61,.06), 0 8px 24px rgba(19,36,61,.08);
-  --shadow-lg: 0 24px 60px rgba(19,36,61,.18);
+  --shadow: 0 1px 2px rgba(15,27,23,.05), 0 10px 30px rgba(15,27,23,.07);
+  --shadow-lg: 0 30px 70px rgba(15,27,23,.14);
   --ease: cubic-bezier(.2,.7,.2,1);
   --wrap: 1180px;
   color-scheme: light;

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Theme preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0B1020; --surface:#151C30; --surface2:#1C2540; --primary:#8B9CFF; --accent:#FFB38A; --text:#EEF1FF; --muted:#9AA3C7; --line:rgba(255,255,255,.08); --onp:#0B1020; --glow:rgba(139,156,255,.35); }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); color: var(--text); width: 1400px; height: 860px; overflow: hidden; }
+  .label { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line); padding: 8px 18px; border-radius: 999px; font-weight: 700; font-size: 15px; z-index: 5; box-shadow: 0 8px 30px rgba(0,0,0,.15); }
+  .label span { color: var(--primary); }
+  .wrap { display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; padding: 70px 30px 30px; height: 100%; }
+  .panel { border-radius: 24px; overflow: hidden; border: 1px solid var(--line); position: relative; }
+  .tag { position: absolute; bottom: 12px; right: 14px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+
+  /* ---- website ---- */
+  .site { background: radial-gradient(90% 70% at 75% 35%, var(--glow), transparent 60%), var(--bg); display: flex; flex-direction: column; }
+  .nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 26px; }
+  .brand { display: flex; gap: 10px; align-items: center; font-weight: 800; letter-spacing: .02em; font-size: 15px; }
+  .logo { width: 30px; height: 30px; border-radius: 10px; background: linear-gradient(135deg, var(--primary), var(--accent)); }
+  .links { display: flex; gap: 18px; font-size: 13px; color: var(--muted); align-items: center; }
+  .links b { color: var(--text); font-weight: 600; }
+  .pill { background: var(--primary); color: var(--onp); padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 12.5px; }
+  .hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 10px 26px 0; flex: 1; }
+  .eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); padding: 6px 12px; border-radius: 999px; }
+  h1 { font-size: 44px; line-height: 1.05; margin: 16px 0 12px; font-weight: 800; letter-spacing: -.02em; }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--primary), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--muted); font-size: 14.5px; line-height: 1.6; max-width: 330px; }
+  .ctas { display: flex; gap: 10px; margin-top: 20px; }
+  .btn { padding: 12px 18px; border-radius: 14px; font-weight: 700; font-size: 13px; }
+  .btn.p { background: var(--primary); color: var(--onp); box-shadow: 0 10px 30px var(--glow); }
+  .btn.g { border: 1.5px solid var(--line); background: var(--surface); }
+  .art { position: relative; height: 330px; }
+  .cards3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; padding: 18px 26px 26px; }
+  .pc { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; font-size: 12.5px; font-weight: 700; }
+  .pc .thumb { height: 58px; border-radius: 10px; background: linear-gradient(135deg, var(--surface2), color-mix(in srgb, var(--primary) 25%, var(--surface2))); margin-bottom: 8px; display: grid; place-items: center; }
+  .pc small { display: block; color: var(--muted); font-weight: 500; margin-top: 2px; }
+
+  /* ---- dashboard ---- */
+  .dash { background: var(--bg); display: grid; grid-template-columns: 150px 1fr; }
+  .side { background: var(--surface); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  .side .brand { font-size: 12px; margin-bottom: 14px; }
+  .side .logo { width: 24px; height: 24px; border-radius: 8px; }
+  .si { padding: 9px 10px; border-radius: 10px; color: var(--muted); font-weight: 600; display: flex; gap: 8px; align-items: center; }
+  .si i { width: 14px; height: 14px; border-radius: 4px; background: currentColor; opacity: .5; }
+  .si.on { background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary); }
+  .main { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .top { display: flex; justify-content: space-between; align-items: center; }
+  .top h2 { font-size: 19px; font-weight: 800; }
+  .top small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .st { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 13px; }
+  .st small { color: var(--muted); font-size: 11px; font-weight: 600; }
+  .st b { display: block; font-size: 20px; margin-top: 4px; letter-spacing: -.01em; }
+  .st .d { font-size: 10.5px; font-weight: 700; color: var(--primary); }
+  .st.hl { background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 60%, var(--accent))); color: var(--onp); border: 0; }
+  .st.hl small, .st.hl .d { color: var(--onp); opacity: .8; }
+  .chart { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 13px; flex: 1; display: flex; flex-direction: column; }
+  .chart small { color: var(--muted); font-size: 11px; font-weight: 600; }
+  .bars { flex: 1; display: flex; align-items: flex-end; gap: 7px; padding-top: 10px; }
+  .bars div { flex: 1; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--primary) 35%, var(--surface2)); }
+  .bars div.on { background: linear-gradient(var(--accent), var(--primary)); }
+  .rows { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 6px 13px; font-size: 11.5px; }
+  .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border: 0; }
+  .row span { color: var(--muted); }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+</style>
+</head>
+<body>
+<div class="label">Theme: <span id="tname">Midnight Sleep</span></div>
+<div class="wrap">
+  <!-- Website -->
+  <div class="panel site">
+    <div class="nav">
+      <div class="brand"><div class="logo"></div>SHARMILA COTTON WEST</div>
+      <div class="links"><b>Home</b><span>Products</span><span>Gallery</span><span>EN | ગુજ</span><span class="pill">Enquire</span></div>
+    </div>
+    <div class="hero">
+      <div>
+        <span class="eyebrow">● Himatnagar · Gujarat</span>
+        <h1>Sleep on <em>pure cotton</em>.</h1>
+        <p class="lead">Cotton mattresses, cushions, foam mattresses and raw cotton, made and supplied from Himatnagar.</p>
+        <div class="ctas"><span class="btn p">View products →</span><span class="btn g">Contact us</span></div>
+      </div>
+      <div class="art">
+        <svg viewBox="0 0 400 330" width="100%" height="100%">
+          <defs>
+            <linearGradient id="mt" x1="0" x2="1"><stop offset="0" stop-color="var(--primary)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient>
+            <filter id="sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#000" flood-opacity=".28"/></filter>
+          </defs>
+          <!-- foam mattress layers -->
+          <g filter="url(#sh)" transform="translate(40 190) skewX(-18)">
+            <rect width="300" height="22" rx="8" fill="#F2EEE6"/><rect y="22" width="300" height="20" rx="4" fill="#E3D9C6"/><rect y="42" width="300" height="24" rx="8" fill="#F7F4EE"/>
+          </g>
+          <!-- cotton mattress (tufted, printed) -->
+          <g filter="url(#sh)" transform="translate(70 120) skewX(-18)">
+            <rect width="280" height="62" rx="20" fill="url(#mt)"/>
+            <g fill="#fff" opacity=".85"><circle cx="50" cy="20" r="4"/><circle cx="110" cy="20" r="4"/><circle cx="170" cy="20" r="4"/><circle cx="230" cy="20" r="4"/><circle cx="80" cy="42" r="4"/><circle cx="140" cy="42" r="4"/><circle cx="200" cy="42" r="4"/></g>
+          </g>
+          <!-- cushion -->
+          <g filter="url(#sh)" transform="translate(255 40) rotate(10)">
+            <path d="M10 10 Q55 -6 100 10 Q116 55 100 100 Q55 116 10 100 Q-6 55 10 10Z" fill="var(--surface2)" stroke="var(--accent)" stroke-width="4"/>
+            <circle cx="55" cy="55" r="6" fill="var(--accent)"/>
+          </g>
+          <!-- cotton bolls -->
+          <g transform="translate(60 40)"><circle cx="0" cy="10" r="20" fill="#fff"/><circle cx="24" cy="4" r="22" fill="#fff"/><circle cx="12" cy="-14" r="20" fill="#fff"/><path d="M-10 30 Q12 42 34 30" stroke="#8A6A4E" stroke-width="5" fill="none" stroke-linecap="round"/></g>
+          <g transform="translate(200 300) scale(.6)"><circle cx="0" cy="10" r="20" fill="#fff"/><circle cx="24" cy="4" r="22" fill="#fff"/><circle cx="12" cy="-14" r="20" fill="#fff"/></g>
+        </svg>
+      </div>
+    </div>
+    <div class="cards3">
+      <div class="pc"><div class="thumb">🛏️</div>Cotton Mattress<small>કોટન ગાદલું</small></div>
+      <div class="pc"><div class="thumb">🛋️</div>Cushion<small>કુશન</small></div>
+      <div class="pc"><div class="thumb">☁️</div>Foam Mattress<small>ફોમ ગાદલું</small></div>
+    </div>
+    <div class="tag">Website</div>
+  </div>
+
+  <!-- Dashboard -->
+  <div class="panel dash">
+    <div class="side">
+      <div class="brand"><div class="logo"></div>SCW Panel</div>
+      <div class="si on"><i></i>Dashboard</div><div class="si"><i></i>Bills</div><div class="si"><i></i>New bill</div>
+      <div class="si"><i></i>Customers</div><div class="si"><i></i>Products</div><div class="si"><i></i>Gallery</div><div class="si"><i></i>Settings</div>
+    </div>
+    <div class="main">
+      <div class="top"><h2>Good morning, Admin<small>Monday, 30-11-2026</small></h2><span class="pill">+ New bill</span></div>
+      <div class="stats">
+        <div class="st hl"><small>Today's sales</small><b>₹1,48,898</b><span class="d">2 bills</span></div>
+        <div class="st"><small>This month</small><b>₹4,04,221</b><span class="d">▲ 12% vs last</span></div>
+        <div class="st"><small>Unpaid</small><b>₹2,55,323</b><span class="d">5 bills</span></div>
+        <div class="st"><small>E-way pending</small><b>1</b><span class="d">≥ ₹50,000</span></div>
+      </div>
+      <div class="chart"><small>Monthly sales</small>
+        <div class="bars"><div style="height:35%"></div><div style="height:52%"></div><div style="height:44%"></div><div style="height:66%"></div><div style="height:58%"></div><div style="height:72%"></div><div style="height:61%"></div><div class="on" style="height:92%"></div></div>
+      </div>
+      <div class="rows">
+        <div class="row"><b>રમેશભાઈ પટેલ</b><span>SCW/0004</span><b>₹1,39,111</b></div>
+        <div class="row"><b>Demo Spinners</b><span>SCW/0003</span><span class="badge">E-way ✓</span></div>
+      </div>
+    </div>
+    <div class="tag">Staff panel</div>
+  </div>
+</div>
+<script>
+  const THEMES = {
+    midnight: { name: 'A · Midnight Sleep (dark)', bg:'#0B1020', surface:'#151C30', surface2:'#1C2540', primary:'#8B9CFF', accent:'#FFB38A', text:'#EEF1FF', muted:'#9AA3C7', line:'rgba(255,255,255,.08)', onp:'#0B1020', glow:'rgba(139,156,255,.35)' },
+    sage:     { name: 'B · Cloud & Sage (light)', bg:'#F4F7F5', surface:'#FFFFFF', surface2:'#E6EEEA', primary:'#3F7D6B', accent:'#D9A85B', text:'#0F1B17', muted:'#5E6F69', line:'rgba(15,27,23,.08)', onp:'#FFFFFF', glow:'rgba(63,125,107,.22)' },
+    terra:    { name: 'C · Terracotta & Cream (warm)', bg:'#FFF8F1', surface:'#FFFFFF', surface2:'#F6E7D8', primary:'#C2553A', accent:'#E3A33B', text:'#1F1A17', muted:'#7A6A60', line:'rgba(31,26,23,.08)', onp:'#FFFFFF', glow:'rgba(194,85,58,.22)' },
+    ocean:    { name: 'D · Ocean Blue & White', bg:'#FFFFFF', surface:'#F4F7FF', surface2:'#E4EBFF', primary:'#2454FF', accent:'#19C3B3', text:'#0B1533', muted:'#5B6787', line:'rgba(11,21,51,.08)', onp:'#FFFFFF', glow:'rgba(36,84,255,.2)' },
+  };
+  const t = THEMES[new URLSearchParams(location.search).get('t')] || THEMES.midnight;
+  document.getElementById('tname').textContent = t.name;
+  for (const [k, v] of Object.entries(t)) if (k !== 'name') document.documentElement.style.setProperty('--' + k, v);
+</script>
+</body>
+</html>

@@ -44,12 +44,19 @@ export function calculate(input, companyStateCode) {
     tax += lineTaxable * it.gst_rate / 100;
   }
   tax = r2(tax);
-  const cgst = is_igst ? 0 : r2(tax / 2);
-  const sgst = is_igst ? 0 : r2(tax - cgst);
-  const igst = is_igst ? tax : 0;
+  let cgst = is_igst ? 0 : r2(tax / 2);
+  let sgst = is_igst ? 0 : r2(tax - cgst);
+  let igst = is_igst ? tax : 0;
+  // Manual override: staff may type the tax amounts; the auto values above are only the suggestion.
+  const tax_manual = input.tax_manual ? 1 : 0;
+  if (tax_manual) {
+    const amt = v => { const n = r2(Number(v) || 0); if (n < 0) throw new HttpError(400, 'Tax amounts cannot be negative'); return n; };
+    cgst = amt(input.cgst); sgst = amt(input.sgst); igst = amt(input.igst);
+  }
   const gross = r2(taxable_value + cgst + sgst + igst);
   const total = Math.round(gross);
-  return { items, subtotal, discount, freight, taxable_value, is_igst, cgst, sgst, igst, round_off: r2(total - gross), total };
+  return { items, subtotal, discount, freight, taxable_value, is_igst: tax_manual ? (igst > 0 && !cgst && !sgst ? 1 : is_igst) : is_igst,
+    tax_manual, cgst, sgst, igst, round_off: r2(total - gross), total };
 }
 
 async function nextBillNo(env, settings, billDate) {
@@ -143,7 +150,7 @@ export async function createBill(env, req, user) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const bill_no = input.bill_no && attempt === 0 ? String(input.bill_no).trim() : await nextBillNo(env, settings, b.bill_date);
     const row = { ...b, bill_no, client_ref: input.client_ref || null, source, created_by: user.id,
-      is_igst: calc.is_igst, subtotal: calc.subtotal, discount: calc.discount, freight: calc.freight,
+      is_igst: calc.is_igst, tax_manual: calc.tax_manual, subtotal: calc.subtotal, discount: calc.discount, freight: calc.freight,
       taxable_value: calc.taxable_value, cgst: calc.cgst, sgst: calc.sgst, igst: calc.igst,
       round_off: calc.round_off, total: calc.total };
     const cols = Object.keys(row);
@@ -173,10 +180,12 @@ export async function updateBill(env, req, id) {
   let b = await fillPartyFromMaster(env, pickBill(input));
   if ('party_name' in b || 'party_name_gu' in b) await ensureBilingual(env, b, 'party_name', 'party_name_gu', 'name');
   const merged = { ...current, ...b, items: input.items || current.items,
-    discount: input.discount ?? current.discount, freight: input.freight ?? current.freight };
+    discount: input.discount ?? current.discount, freight: input.freight ?? current.freight,
+    tax_manual: input.tax_manual ?? current.tax_manual,
+    cgst: input.cgst ?? current.cgst, sgst: input.sgst ?? current.sgst, igst: input.igst ?? current.igst };
   const settings = await getSettings(env);
   const calc = calculate(merged, settings.state_code);
-  const row = { ...b, is_igst: calc.is_igst, subtotal: calc.subtotal, discount: calc.discount, freight: calc.freight,
+  const row = { ...b, is_igst: calc.is_igst, tax_manual: calc.tax_manual, subtotal: calc.subtotal, discount: calc.discount, freight: calc.freight,
     taxable_value: calc.taxable_value, cgst: calc.cgst, sgst: calc.sgst, igst: calc.igst,
     round_off: calc.round_off, total: calc.total, updated_at: new Date().toISOString().replace('T', ' ').slice(0, 19) };
   const cols = Object.keys(row);
