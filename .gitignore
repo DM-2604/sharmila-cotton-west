@@ -30,3 +30,5 @@ mobile_app/ios/Pods/
 # ---- OS / editor ----
 .DS_Store
 .vscode/
+mobile_app/android/.kotlin/
+*.salive
