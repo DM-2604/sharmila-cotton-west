@@ -7,25 +7,25 @@
 :root {
   /* ── Core palette ─────────────────────────────────────────────────── */
   --white:   #FFFFFF;
-  --off:     #F8FAFB;         /* barely-grey page bg                   */
-  --light:   #F1F5F4;         /* light section bg                      */
-  --line:    #E8EDEB;         /* borders / dividers                    */
-  --muted:   #6B7E78;         /* secondary text                        */
-  --ink:     #111C19;         /* headings, primary text                */
+  --off:     #F7F6F3;         /* warm off-white page bg                */
+  --light:   #EFEDE8;         /* warm light section bg                 */
+  --line:    #E2DDD6;         /* warm borders / dividers               */
+  --muted:   #7A7268;         /* warm secondary text                   */
+  --ink:     #1A1714;         /* near-black headings                   */
 
-  /* ── Sage accent (use sparingly) ─────────────────────────────────── */
-  --sage:    #2E7D6A;         /* primary CTA, active state             */
-  --sage-dk: #1E5248;         /* hover state                           */
-  --sage-lt: #EAF3F0;         /* very light tint for backgrounds       */
-  --sage-md: #C5DDD8;         /* borders, outlines                     */
+  /* ── Muted earthy sage ────────────────────────────────────────────── */
+  --sage:    #5C7A6B;         /* muted earthy — not vivid green        */
+  --sage-dk: #3E5548;         /* darker hover                          */
+  --sage-lt: #EAEDEA;         /* barely-tinted bg                      */
+  --sage-md: #BDC9C1;         /* soft borders                          */
 
   /* ── Gold accent ──────────────────────────────────────────────────  */
-  --gold:    #C8873A;         /* secondary CTA, highlights             */
-  --gold-lt: #FBF0E3;         /* gold tint bg                          */
+  --gold:    #A8722A;         /* warm earthy amber — muted             */
+  --gold-lt: #F3E8D4;         /* gold tint bg                          */
 
   /* ── Dark (footer, hero dark band) ───────────────────────────────── */
-  --dark:    #0E1E1A;         /* deep forest black                     */
-  --dark-2:  #162922;         /* slightly lighter                      */
+  --dark:    #1C2018;         /* deep warm near-black                  */
+  --dark-2:  #252B20;         /* slightly lighter warm dark            */
 
   /* ── Status colors ───────────────────────────────────────────────── */
   --green:   #27865A;
