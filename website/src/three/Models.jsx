@@ -21,7 +21,7 @@ export function fabricMaterial(pattern, repeat, sheen = 0.6) {
     const base = new THREE.Color(pattern.base);
     return new THREE.MeshPhysicalMaterial({
       map: coverTexture(pattern, repeat),
-      bumpMap: weaveTexture(60), bumpScale: 0.35,
+      bumpMap: weaveTexture(60), bumpScale: 0.3,
       roughness: 0.86, metalness: 0,
       sheen, sheenRoughness: 0.55, sheenColor: base.clone().lerp(new THREE.Color('#ffffff'), 0.6),
     });
@@ -41,28 +41,34 @@ function Buttons({ points, color, scale = [0.028, 0.013, 0.028] }) {
 export function Mattress({ cfg, ...props }) {
   const c = merge(MATTRESS, cfg);
   const { length: w, width: d, thickness: h } = c.size;
-  const r = c.cornerRadius;
+  const r = c.cornerRadius, sb = c.sideBulge || 0;
   const data = useMemo(() => {
     const tufts = tuftGrid(w, d, c.tufting.rows, c.tufting.cols, c.tufting.inset);
-    const geo = softBoxGeometry({ w, h, d, r, bulge: c.bulge, bulgeBottom: c.bulge * 0.3, tufts, tuftDepth: c.tufting.depth, tuftRadius: c.tufting.radius, tuftBottom: true, density: 46 });
+    const geo = softBoxGeometry({ w, h, d, r, bulge: c.bulge, bulgeBottom: c.bulge * 0.25, sideBulge: sb, tufts, tuftDepth: c.tufting.depth, tuftRadius: c.tufting.radius, tuftBottom: true, density: 50 });
+    // piping sits on the rounded edge, 45° round from the top face
     const k = 1 - Math.SQRT1_2;
-    const pipe = { hw: w / 2 - r * k, hd: d / 2 - r * k, rc: r * Math.SQRT1_2 + 0.001, boxHw: w / 2, boxHd: d / 2, radius: c.piping.radius };
     const yEdge = h / 2 - r * k;
-    const btnY = h / 2 + c.bulge * 0.8 - c.tufting.depth * 0.95;
+    const fy = Math.max(0, 1 - (yEdge / (h / 2)) ** 2);
+    const grow = sb * fy;
+    const pipe = { hw: w / 2 - r * k + grow, hd: d / 2 - r * k + grow, rc: r * Math.SQRT1_2 + 0.002, boxHw: w / 2, boxHd: d / 2, radius: c.piping.radius };
+    // loft at each tuft (same formula as the geometry) → button height
+    const loft = (x, z) => Math.pow(Math.max((1 - (x / (w / 2)) ** 2) * (1 - (z / (d / 2)) ** 2), 0), 0.62);
     return {
-      geo, tufts,
+      geo,
       top: pipingGeometry({ ...pipe, y: yEdge }), bottom: pipingGeometry({ ...pipe, y: -yEdge }),
-      buttons: tufts.map(([x, z]) => [x, btnY, z]).concat(tufts.map(([x, z]) => [x, -btnY + c.bulge * 0.5, z])),
+      buttons: tufts.map(([x, z]) => [x, h / 2 + c.bulge * loft(x, z) - c.tufting.depth * 0.98 + 0.004, z])
+        .concat(tufts.map(([x, z]) => [x, -(h / 2 + c.bulge * 0.25 * loft(x, z) - c.tufting.depth * 0.98 + 0.004), z])),
     };
-  }, [w, d, h, r, c.bulge, c.tufting, c.piping.radius]);
-  const cover = fabricMaterial(c.cover, c.cover.scale, c.sheen);
-  const pipeMat = plainMaterial(c.piping.color, { roughness: 0.5, sheen: 0.6 });
+  }, [w, d, h, r, sb, c.bulge, c.tufting, c.piping.radius]);
+  const repeat = [c.cover.scale, c.cover.scale * (d / w)];
+  const cover = fabricMaterial(c.cover, repeat, c.sheen);
+  const pipeMat = plainMaterial(c.piping.color, { roughness: 0.55, sheen: 0.6 });
   return (
     <group {...props}>
       <mesh geometry={data.geo} material={cover} />
       <mesh geometry={data.top} material={pipeMat} />
       <mesh geometry={data.bottom} material={pipeMat} />
-      <Buttons points={data.buttons} color={c.tufting.buttonColor} />
+      <Buttons points={data.buttons} color={c.tufting.buttonColor} scale={[0.03, 0.014, 0.03]} />
     </group>
   );
 }
@@ -99,7 +105,7 @@ export function Pillow({ cfg, ...props }) {
   }), [w, d, h, r, c.puff, c.pinch, c.piping.radius]);
   return (
     <group {...props}>
-      <mesh geometry={data.geo} material={fabricMaterial(c.cover, c.cover.scale, c.sheen)} />
+      <mesh geometry={data.geo} material={fabricMaterial(c.cover, [c.cover.scale, c.cover.scale * (d / w)], c.sheen)} />
       <mesh geometry={data.pipe} material={plainMaterial(c.piping.color, { roughness: 0.5, sheen: 0.6 })} />
     </group>
   );

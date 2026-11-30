@@ -5,9 +5,9 @@ import * as THREE from 'three';
 const cache = new Map();
 const cached = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
 
-let SIZE = 512;
+let SIZE = 1024;
 /** Lower texture resolution on small screens (call once before textures are made). */
-export function setTextureQuality(mobile) { SIZE = mobile ? 256 : 512; }
+export function setTextureQuality(mobile) { SIZE = mobile ? 512 : 1024; }
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function toTexture(c, { repeat = 1, srgb = true } = {}) {
@@ -73,20 +73,52 @@ function drawPattern(g, S, p) {
       g.globalAlpha = 1;
       break;
     }
+    case 'lattice-rosette': {
+      // The client's real gadla print (design/product-photos/mattress-cover-print.jpg):
+      // periwinkle ground, navy diamond lattice; cells alternate between an
+      // orange/peach rosette with a white centre and concentric navy/maroon diamonds.
+      const lineW = S * 0.035;
+      g.fillStyle = p.line || '#B7BBEA'; g.fillRect(0, 0, S, S);
+      const diamond = (cx, cy, r) => { g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx + r, cy); g.lineTo(cx, cy + r); g.lineTo(cx - r, cy); g.closePath(); };
+      const cells = [];
+      for (let i = -1; i <= 3; i++) for (let j = -1; j <= 3; j++) if (((i + j) % 2 + 2) % 2 === 0) cells.push([i * S / 2, j * S / 2, ((i % 2) + 2) % 2 === 0]);
+      for (const [cx, cy, rosette] of cells) {
+        const r = S / 2 - lineW;
+        diamond(cx, cy, r); g.fillStyle = p.ink; g.fill();                      // navy border
+        diamond(cx, cy, r - S * 0.022); g.fillStyle = p.base; g.fill();        // periwinkle cell
+        if (rosette) {
+          const pr = S * 0.13;
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+            g.fillStyle = k % 2 ? p.accent : (p.accent2 || '#F4C29C');
+            g.beginPath(); g.ellipse(cx + Math.cos(a) * pr * 0.62, cy + Math.sin(a) * pr * 0.62, pr * 0.42, pr * 0.27, a, 0, Math.PI * 2); g.fill();
+          }
+          g.fillStyle = p.ink; g.beginPath(); g.arc(cx, cy, pr * 0.34, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(cx, cy, pr * 0.2, 0, Math.PI * 2); g.fill();
+        } else {
+          diamond(cx, cy, r * 0.62); g.fillStyle = p.ink; g.fill();
+          diamond(cx, cy, r * 0.5); g.fillStyle = p.maroon || '#7C3A48'; g.fill();
+          diamond(cx, cy, r * 0.38); g.fillStyle = p.base; g.fill();
+          diamond(cx, cy, r * 0.2); g.fillStyle = p.ink; g.fill();
+        }
+      }
+      break;
+    }
     default: break; // plain
   }
 }
 
-/** Printed cover texture. repeat = pattern repeats across the UV range. */
+/** Printed cover texture. repeat = pattern repeats across the UV range ([x, y] or one number). */
 export function coverTexture(p, repeat = 2) {
-  return cached(`cover:${JSON.stringify(p)}:${repeat}:${SIZE}`, () => {
+  const [rx, ry] = Array.isArray(repeat) ? repeat : [repeat, repeat];
+  return cached(`cover:${JSON.stringify(p)}:${rx}:${ry}:${SIZE}`, () => {
     const [c, g] = canvas(SIZE, SIZE);
     drawPattern(g, SIZE, p);
     // faint fabric mottling so flat colours don't look plastic
     const r = rng(7); g.globalAlpha = 0.05;
     for (let i = 0; i < SIZE * 3; i++) { g.fillStyle = r() > 0.5 ? '#000' : '#fff'; g.fillRect(r() * SIZE, r() * SIZE, 2, 2); }
     g.globalAlpha = 1;
-    return toTexture(c, { repeat });
+    const t = toTexture(c); t.repeat.set(rx, ry); return t;
   });
 }
 
@@ -108,7 +140,7 @@ export function weaveTexture(repeat = 40) {
 /** Open-cell foam: pores as a bump map (also used as a subtle colour map). */
 export function foamTexture() {
   return cached(`foam:${SIZE}`, () => {
-    const N = SIZE / 2; const [c, g] = canvas(N, N); const r = rng(3);
+    const N = 256; const [c, g] = canvas(N, N); const r = rng(3);
     g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, N, N);
     for (let i = 0; i < N * 6; i++) {
       const x = r() * N, y = r() * N, s = 0.6 + r() * 1.8;
@@ -120,8 +152,8 @@ export function foamTexture() {
 
 /** Quilting stitch pattern (diamonds) for the foam mattress top. */
 export function quiltTexture(line = '#DDE6E1') {
-  return cached(`quilt:${line}:${SIZE}`, () => {
-    const N = SIZE / 2; const [c, g] = canvas(N, N);
+  return cached(`quilt:${line}`, () => {
+    const N = 256; const [c, g] = canvas(N, N);
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, N, N);
     g.strokeStyle = line; g.lineWidth = 3; g.setLineDash([7, 5]);
     for (let i = -1; i <= 1; i++) {
@@ -134,8 +166,8 @@ export function quiltTexture(line = '#DDE6E1') {
 
 /** Quilting bump (dark stitch lines). */
 export function quiltBump() {
-  return cached(`quiltbump:${SIZE}`, () => {
-    const N = SIZE / 2; const [c, g] = canvas(N, N);
+  return cached(`quiltbump`, () => {
+    const N = 256; const [c, g] = canvas(N, N);
     const grd = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N * 0.7);
     grd.addColorStop(0, '#ffffff'); grd.addColorStop(1, '#808080');
     g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, N, N);

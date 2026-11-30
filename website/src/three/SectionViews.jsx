@@ -2,8 +2,9 @@
 // (drei <View track>). Each slot gets its own scene, camera and studio lighting.
 //  - Scenes enter with a soft spring from depth the first time their section is seen,
 //    then react to scroll position and the pointer.
-//  - "Story" scenes (hero, showcase, transform) read their progress from a tall, pinned
-//    section element passed as `progress`.
+//  - The hero plays an assembly story on load (foam layers stack, cotton fills in, the
+//    printed cover settles, cushions and pillow drop on, camera moves to a beauty shot).
+//  - Cameras frame each subject by its bounding radius, so nothing is cut off at any slot size.
 //  - Scenes outside the viewport are not rendered (View) and skip their per-frame work.
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -11,8 +12,8 @@ import { View, PerspectiveCamera, ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Boll, useAssets, rng } from './CottonScene.jsx';
-import { Mattress, Cushion, Pillow, FoamMattress, FoamSlab, BlobShadow, plainMaterial } from './Models.jsx';
-import { MATTRESS, FOAM, CUSHIONS, PILLOW } from './products.config.js';
+import { Mattress, Cushion, Pillow, FoamMattress, FoamSlab } from './Models.jsx';
+import { MATTRESS, FOAM } from './products.config.js';
 import { setGeometryQuality } from './geometry.js';
 import { setTextureQuality } from './textures.js';
 
@@ -46,9 +47,9 @@ const useStage = () => useContext(StageCtx);
  *  story – 0..1 progress through the pinned `progress` element (damped)
  *  e     – entrance spring 0→1 (slight overshoot)
  */
-function Stage({ track, progress, env, reduced, mobile, enter = true, react = 1, children }) {
+function Stage({ track, progress, env, reduced, mobile, enter = true, react = 1, intro = 0, dark = false, children }) {
   const root = useRef();
-  const st = useRef({ visible: false, seen: false, p: 0.5, story: reduced ? 1 : 0, storyRaw: 0, e: reduced || !enter ? 1 : 0, v: 0, px: 0, py: 0, t: 0, aspect: 1, reduced, mobile });
+  const st = useRef({ visible: false, seen: false, p: 0.5, story: reduced ? 1 : 0, storyRaw: 0, e: reduced || !enter ? 1 : 0, v: 0, px: 0, py: 0, t: 0, aspect: 1, reduced, mobile, dark });
   const scene = useThree(s => s.scene);
   useEffect(() => { scene.environment = env; scene.environmentIntensity = 0.85; }, [scene, env]);
   useFrame((state, delta) => {
@@ -64,9 +65,11 @@ function Stage({ track, progress, env, reduced, mobile, enter = true, react = 1,
     const pe = progress?.current;
     if (pe) { const pr = pe.getBoundingClientRect(); s.storyRaw = clamp01(-pr.top / Math.max(1, pr.height - vh)); }
     s.t += reduced ? 0 : dt;
-    if (reduced) { s.story = pe ? s.storyRaw : 1; s.e = 1; s.px = s.py = 0; }
+    s.wall = (s.wall || 0) + delta;                     // real time (intro must not slow down on slow GPUs)
+    if (intro) s.storyRaw = clamp01((s.wall - 0.35) / intro);
+    if (reduced) { s.story = 1; s.e = 1; s.px = s.py = 0; }
     else {
-      s.story = damp(s.story, s.storyRaw, 4.2, dt);
+      s.story = intro ? s.storyRaw : damp(s.story, s.storyRaw, 4.2, dt);
       const target = s.seen ? 1 : 0;                       // under-damped spring
       s.v += (target - s.e) * 70 * dt; s.v *= Math.exp(-9.5 * dt); s.e += s.v * dt;
       s.px = damp(s.px, input.x, 2.5, dt); s.py = damp(s.py, input.y, 2.5, dt);
@@ -117,18 +120,27 @@ function Spin({ speed = 0.25, children, ...props }) {
   return <group {...props}><group ref={ref}>{children}</group></group>;
 }
 
-function Cam({ position, target = [0, 0, 0], fov = 32, fit = 1.25 }) {
-  // pulls back on narrow slots so the subject always fits
+/**
+ * Camera that frames a subject from direction `dir` around `target`, for any slot aspect.
+ * rx / ry = half-width / half-height the subject can take on screen (incl. rotation), rz = depth.
+ */
+function Cam({ dir = [0, 0.35, 1], target = [0, 0, 0], rx = 1, ry = 1, rz, fov = 30, margin = 1.08 }) {
   const ref = useRef(); const st = useStage();
-  const base = useMemo(() => new THREE.Vector3(...position), [position]);
+  const d = useMemo(() => new THREE.Vector3(...dir).normalize(), [dir]);
   const tgt = useMemo(() => new THREE.Vector3(...target), [target]);
   useFrame(() => {
     const c = ref.current; if (!c || !st.current.visible) return;
-    const k = Math.max(1, fit / st.current.aspect);
-    c.position.copy(base).sub(tgt).multiplyScalar(k).add(tgt);
+    c.position.copy(d).multiplyScalar(fitDistance(rx * margin, ry * margin, rz ?? rx * 0.8, fov, st.current.aspect)).add(tgt);
     c.lookAt(tgt);
   });
-  return <PerspectiveCamera ref={ref} makeDefault fov={fov} near={0.1} far={60} position={position} />;
+  return <PerspectiveCamera ref={ref} makeDefault fov={fov} near={0.05} far={80} position={[0, 0, 5]} />;
+}
+
+/** Camera distance so a box of half-extents rx (screen x) × ry (screen y), depth rz, fits the view. */
+function fitDistance(rx, ry, rz, fov, aspect) {
+  const v = THREE.MathUtils.degToRad(fov) / 2;
+  const h = Math.atan(Math.tan(v) * aspect);
+  return Math.max(rx / Math.tan(h), ry / Math.tan(v)) + rz * 1.6;
 }
 
 // ------------------------------------------------------------------ cotton fluff (instanced)
@@ -261,7 +273,7 @@ function HeroDrop({ d, i }) {
 function HeroBolls({ assets }) {
   // two bolls float beside the layers at the start and come to rest by the mattress
   const refs = [useRef(), useRef()]; const st = useStage();
-  const P = [{ from: [1.45, 1.35, 0.4], to: [1.55, 0.2, 0.7], s: 0.42 }, { from: [-1.5, 0.9, -0.3], to: [1.32, 0.16, 1.05], s: 0.3 }];
+  const P = [{ from: [1.2, 1.3, 0.4], to: [0.95, 0.15, 0.98], s: 0.34 }, { from: [-1.2, 0.95, -0.3], to: [0.5, 0.12, 1.08], s: 0.25 }];
   useFrame(() => {
     const s = st.current; if (!s.visible) return;
     refs.forEach((r, i) => {
@@ -281,23 +293,18 @@ function HeroCamera({ mobile }) {
   useFrame(() => {
     const s = st.current, c = ref.current; if (!c || !s.visible) return;
     const p = s.story;
-    const a = easeInOut(range(p, 0.0, 0.5)), b = easeInOut(range(p, 0.74, 1));
-    let az = lerp(lerp(0.9, 0.45, a), -0.42, b);
-    let el = lerp(lerp(0.5, 0.42, a), 0.3, b);
-    let dist = lerp(lerp(6.6, 5.6, a), 4.5, b);
-    az += Math.sin(s.t * 0.25) * 0.06 + s.px * 0.16;
-    el += s.py * -0.04;
-    const fit = Math.max(1, (mobile ? 1.05 : 1.35) / s.aspect);
-    dist *= fit;
-    tgt.set(0, lerp(lerp(0.95, 0.5, a), 0.32, b), 0);
+    const a = easeInOut(range(p, 0.0, 0.5)), b = easeInOut(range(p, 0.72, 1));
+    let az = lerp(lerp(0.85, 0.5, a), -0.5, b);
+    const el = lerp(lerp(0.42, 0.36, a), 0.3, b) - s.py * 0.04;
+    az += Math.sin(s.t * 0.22) * 0.07 * b + s.px * 0.18 + (s.p - 0.45) * 0.9;
+    // bounding radius of what is on screen: exploded stack early, finished bed at the end
+    const rx = lerp(lerp(1.75, 1.6, a), 1.62, b), ry = lerp(lerp(1.25, 0.95, a), 0.78, b);
+    tgt.set(0, lerp(lerp(0.95, 0.55, a), 0.36, b), 0);
+    const dist = fitDistance(rx * 1.08, ry * 1.1, 0.9, 30, s.aspect);
     c.position.set(Math.sin(az) * Math.cos(el) * dist, tgt.y + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
     c.lookAt(tgt);
-    // desktop: nudge the subject right while the story captions sit on the left
-    const side = mobile ? 0 : lerp(0, 1, range(p, 0.04, 0.12)) * (1 - range(p, 0.9, 1));
-    c.filmOffset = -side * 4.5;
-    c.updateProjectionMatrix();
   });
-  return <PerspectiveCamera ref={ref} makeDefault fov={30} near={0.1} far={60} position={[4, 3, 5]} />;
+  return <PerspectiveCamera ref={ref} makeDefault fov={30} near={0.05} far={80} position={[4, 3, 5]} />;
 }
 
 function HeroScene({ assets, mobile }) {
@@ -308,254 +315,147 @@ function HeroScene({ assets, mobile }) {
     <>
       <HeroCamera mobile={mobile} />
       {SLABS.map((sl, i) => <HeroFoam key={i} i={i} slab={sl} />)}
-      <HeroFluff assets={assets} count={mobile ? 26 : 48} />
+      <HeroFluff assets={assets} count={mobile ? 24 : 46} />
       <HeroCover />
       {DROPS.map((d, i) => <HeroDrop key={i} d={d} i={i} />)}
       <HeroBolls assets={assets} />
       {shadows
-        ? <ContactShadows position={[0, 0.001, 0]} scale={7} far={2.2} blur={2.6} opacity={0.42} resolution={mobile ? 256 : 512} color="#1E3D34" />
+        ? <ContactShadows position={[0, 0.001, 0]} scale={6} far={1.6} blur={2.4} opacity={0.75} resolution={mobile ? 256 : 512} color="#000000" />
         : null}
     </>
   );
 }
 
-// ================================================================== SHOWCASE TURNTABLE
-const SHOW = [
-  { key: 'mattress', node: () => <Mattress position={[0, H_H / 2, 0]} rotation={[0, 0.3, 0]} />, scale: 0.92 },
-  { key: 'foam', node: () => <FoamMattress position={[0, 0.17, 0]} rotation={[0, 0.3, 0]} />, scale: 0.98 },
-  { key: 'cushion', node: () => (
-    <group>
-      <Cushion variant="sage" position={[-0.1, 0.36, -0.12]} rotation={[-1.2, 0, 0.08]} />
-      <Cushion variant="cream" position={[0.22, 0.13, 0.28]} rotation={[0.1, 0.5, 0]} scale={0.85} />
-    </group>), scale: 1.65 },
-  { key: 'pillow', node: () => (
-    <group>
-      <Pillow position={[0, 0.12, 0]} rotation={[0, 0.25, 0]} />
-      <Pillow position={[0.05, 0.3, -0.04]} rotation={[0.06, -0.15, 0.02]} scale={0.96} />
-    </group>), scale: 1.45 },
-];
-
-function ShowItem({ i, item, progress }) {
-  const ref = useRef(); const st = useStage();
-  const sp = useRef({ s: i === 0 ? 1 : 0, v: 0 });
-  useFrame((_, delta) => {
-    const s = st.current, g = ref.current; if (!g || !s.visible) return;
-    const dt = Math.min(delta, 1 / 20);
-    const active = Number(progress?.current?.dataset.active || 0);
-    const target = active === i ? 1 : 0;
-    const q = sp.current;
-    if (s.reduced) q.s = target;
-    else { q.v += (target - q.s) * (target ? 80 : 140) * dt; q.v *= Math.exp(-(target ? 9 : 16) * dt); q.s += q.v * dt; }
-    const k = Math.max(0, q.s);
-    g.visible = k > 0.01;
-    g.scale.setScalar(item.scale * k);
-    g.position.y = (1 - Math.min(k, 1)) * 0.6;
-    g.rotation.y = s.t * 0.32 + (1 - Math.min(k, 1)) * 2.2 + s.px * 0.3;
-  });
-  return <group ref={ref}>{item.node()}</group>;
-}
-
-function ShowcaseScene({ progress }) {
+// ================================================================== product blocks (home)
+function Studio3({ children, rx = 1, ry = 0.6, rz, target = [0, 0.2, 0], dir = [0.9, 0.55, 1.4], floor = 0, shadowScale = 3.2 }) {
+  const st = useStage();
+  const dark = st.current.dark;
+  const [shadows, setShadows] = useState(false);
+  useFrame(() => { const v = st.current.visible; if (v !== shadows) setShadows(v); });
   return (
     <>
-      <Cam position={[0, 1.7, 4.6]} target={[0, 0.35, 0]} fov={30} fit={1.1} />
-      <mesh position={[0, -0.05, 0]} material={plainMaterial('#E6EEEA', { roughness: 0.35, sheen: 0.3 })}>
-        <cylinderGeometry args={[1.45, 1.5, 0.1, 72]} />
-      </mesh>
-      <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} material={plainMaterial('#FFFFFF', { roughness: 0.5 })}>
-        <ringGeometry args={[1.32, 1.36, 72]} />
-      </mesh>
-      <BlobShadow position={[0, -0.11, 0]} scale={[4, 4]} opacity={0.7} />
-      {SHOW.map((it, i) => <ShowItem key={it.key} i={i} item={it} progress={progress} />)}
+      <Cam dir={dir} target={target} rx={rx} ry={ry} rz={rz} fov={28} />
+      {children}
+      {shadows && !dark
+        ? <ContactShadows position={[0, floor + 0.001, 0]} scale={shadowScale} far={1.2} blur={2.2} opacity={0.5} resolution={256} frames={st.current.reduced ? 1 : Infinity} color="#2A2A1E" />
+        : null}
     </>
   );
 }
 
-// ================================================================== RAW COTTON → MATTRESS
-function TransformScene({ assets, mobile }) {
-  const st = useStage();
-  const bolls = useRef(), fluff = useRef(), bed = useRef();
-  const count = mobile ? 22 : 40;
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const pts = useMemo(() => {
-    const r = rng(9);
-    return Array.from({ length: count }, (_, i) => ({ a: r() * Math.PI * 2, rad: 0.3 + r() * 0.5, y: 0.4 + r() * 0.5,
-      tx: (r() - 0.5) * (H_L - 0.3), tz: (r() - 0.5) * (H_W - 0.3), s: 0.1 + r() * 0.06, src: i % 3 }));
-  }, [count]);
-  const BP = [[-0.75, 0.55, 0], [0.7, 0.6, -0.2], [0, 0.8, 0.45]];
-  useFrame(() => {
-    const s = st.current; if (!s.visible) return;
-    const p = s.story;
-    const a = easeInOut(range(p, 0.28, 0.55)), b = easeInOut(range(p, 0.58, 0.88));
-    if (bolls.current) {
-      bolls.current.scale.setScalar(Math.max(0.001, 1 - a));
-      bolls.current.visible = a < 0.999;
-      bolls.current.rotation.y = s.t * 0.2 + a * 2;
-    }
-    const m = fluff.current;
-    if (m) {
-      m.visible = a > 0 && b < 0.999;
-      if (m.visible) pts.forEach((q, i) => {
-        const o = BP[q.src];
-        const ang = q.a + s.t * 0.6 * (1 - b);
-        const cx = lerp(o[0] + Math.cos(ang) * q.rad * 0.6, Math.cos(ang) * q.rad * 1.8, a);
-        const cz = lerp(o[2] + Math.sin(ang) * q.rad * 0.6, Math.sin(ang) * q.rad * 1.1, a);
-        const cy = lerp(o[1], q.y, a);
-        dummy.position.set(lerp(cx, q.tx, b), lerp(cy, 0.22, b), lerp(cz, q.tz, b));
-        const sc = q.s * Math.min(1, a * 3) * (1 - b * 0.6);
-        dummy.scale.set(sc, sc * lerp(1, 0.5, b), sc);
-        dummy.rotation.set(q.a, q.a + s.t * 0.2, 0);
-        dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
-      });
-      m.instanceMatrix.needsUpdate = true;
-    }
-    if (bed.current) {
-      const k = easeBack(b, 1.0);
-      bed.current.visible = b > 0.001;
-      bed.current.scale.set(lerp(0.6, 1, k), Math.max(0.001, lerp(0.1, 1, k)), lerp(0.6, 1, k));
-      bed.current.rotation.y = 0.35 + (1 - b) * -0.6;
-    }
-  });
+function BlockMattress() {
   return (
-    <>
-      <Cam position={[0, 1.6, 4.4]} target={[0, 0.4, 0]} fov={32} fit={1.15} />
-      <group ref={bolls}>
-        {BP.map((o, i) => <Bob key={i} position={o} phase={i * 2} amp={0.05}><group scale={[0.62, 0.5, 0.55][i]}><Boll seed={7 + i * 31} assets={assets} spin={0.15} /></group></Bob>)}
-      </group>
-      <instancedMesh ref={fluff} args={[assets.fluffGeo, assets.fluffMat, count]} frustumCulled={false} />
-      <group ref={bed} visible={false}><Mattress position={[0, H_H / 2, 0]} /></group>
-      <BlobShadow position={[0, 0, 0]} scale={[3.6, 2.4]} opacity={0.85} />
-    </>
+    <Studio3 rx={1.2} ry={0.5} rz={0.7} target={[0, 0.2, 0]}>
+      <Spin speed={0.12}><Bob amp={0.02} rot={0.01}><Mattress position={[0, H_H / 2 + 0.03, 0]} /></Bob></Spin>
+    </Studio3>
+  );
+}
+
+function BlockFoam() {
+  return (
+    <Studio3 rx={1.32} ry={0.5} rz={0.7} target={[0, 0.17, 0]}>
+      <Spin speed={0.12}><Bob amp={0.02} rot={0.01}><FoamMattress position={[0, 0.2, 0]} /></Bob></Spin>
+    </Studio3>
+  );
+}
+
+function BlockCushions() {
+  return (
+    <Studio3 rx={0.66} ry={0.48} rz={0.45} target={[0, 0.32, 0]} dir={[0.4, 0.45, 1.4]} shadowScale={2.4}>
+      <Spin speed={0.1}>
+        <Pillow position={[0, 0.12, -0.05]} rotation={[0, 0.15, 0]} />
+        <Bob amp={0.02} rot={0.015}><Cushion variant="print" position={[-0.2, 0.46, -0.12]} rotation={[-1.12, 0.2, 0.06]} /></Bob>
+        <Bob amp={0.02} rot={0.015} phase={2}><Cushion variant="sage" position={[0.28, 0.41, 0.0]} rotation={[-1.2, -0.35, -0.05]} scale={0.85} /></Bob>
+        <Cushion variant="cream" position={[0.25, 0.3, 0.3]} rotation={[0.1, 0.6, 0]} scale={0.7} />
+      </Spin>
+    </Studio3>
   );
 }
 
 // ================================================================== small compositions
+/** Raw cotton: bolls (the kept Boll model) with loose fluff drifting around them. */
 function CottonCluster({ assets, mobile }) {
   return (
     <>
-      <Cam position={[0, 0.5, 4.2]} target={[0, 0.1, 0]} fov={32} fit={1} />
-      <Bob position={[-0.35, 0.15, 0]} amp={0.07}><group scale={0.85} rotation={[0.3, 0, 0.1]}><Boll seed={11} assets={assets} spin={0.18} /></group></Bob>
-      <Bob position={[0.65, 0.5, -0.5]} amp={0.06} phase={2}><group scale={0.58} rotation={[0.5, 1, -0.2]}><Boll seed={23} assets={assets} spin={0.22} /></group></Bob>
-      <Bob position={[0.45, -0.5, 0.3]} amp={0.05} phase={4}><group scale={0.48} rotation={[0.2, 2, 0.3]}><Boll seed={37} assets={assets} spin={0.16} /></group></Bob>
-      <FluffCloud assets={assets} count={mobile ? 10 : 18} spread={[0.9, 1.5, 1.4]} />
-      <BlobShadow position={[0, -1.05, 0]} scale={[2.4, 1.4]} opacity={0.6} />
+      <Cam dir={[0, 0.3, 1]} target={[0.05, 0.02, 0]} rx={1.25} ry={1.05} rz={0.6} fov={30} />
+      <Bob position={[-0.3, 0.12, 0.1]} amp={0.07}><group scale={0.72} rotation={[0.35, 0, 0.1]}><Boll seed={11} assets={assets} spin={0.18} /></group></Bob>
+      <Bob position={[0.66, 0.5, -0.4]} amp={0.06} phase={2}><group scale={0.48} rotation={[0.5, 1, -0.2]}><Boll seed={23} assets={assets} spin={0.22} /></group></Bob>
+      <Bob position={[0.55, -0.52, 0.2]} amp={0.05} phase={4}><group scale={0.4} rotation={[0.2, 2, 0.3]}><Boll seed={37} assets={assets} spin={0.16} /></group></Bob>
+      <FluffCloud assets={assets} count={mobile ? 6 : 9} spread={[0.85, 1.15, 1.2]} scale={0.8} />
     </>
   );
 }
 
-function Pile() {
+/** Pillow with cushions piled on it (memories page). */
+function PileScene() {
   return (
-    <group>
-      <Pillow position={[0, 0.1, 0]} rotation={[0, 0.2, 0]} />
-      <Cushion variant="sage" position={[-0.18, 0.45, -0.08]} rotation={[-1.05, 0.25, 0.05]} />
-      <Cushion variant="sand" position={[0.32, 0.28, 0.12]} rotation={[0.12, -0.4, 0.1]} scale={0.85} />
-      <Cushion variant="cream" position={[0.38, 0.52, -0.22]} rotation={[-1.15, -0.45, 0]} scale={0.8} />
-    </group>
+    <Studio3 rx={0.62} ry={0.45} rz={0.45} target={[0, 0.3, 0]} dir={[0.35, 0.5, 1.4]} shadowScale={2.2}>
+      <Spin speed={0.1}>
+        <Pillow position={[0, 0.1, 0]} rotation={[0, 0.2, 0]} />
+        <Cushion variant="print" position={[-0.16, 0.44, -0.1]} rotation={[-1.08, 0.25, 0.05]} />
+        <Cushion variant="sand" position={[0.3, 0.26, 0.14]} rotation={[0.12, -0.4, 0.1]} scale={0.8} />
+      </Spin>
+    </Studio3>
   );
 }
 
-function MemoriesScene() {
+/** Mattress with a pillow and cushions (products + contact pages). */
+function BedScene({ assets, bolls = false }) {
   return (
-    <>
-      <Cam position={[0, 1.15, 3.1]} target={[0, 0.3, 0]} fov={32} fit={1} />
-      <Bob amp={0.04} rot={0.03}><Spin speed={0.12}><Pile /></Spin></Bob>
-      <BlobShadow position={[0, -0.06, 0]} scale={[2.2, 1.6]} opacity={0.7} />
-    </>
+    <Studio3 rx={bolls ? 1.32 : 1.2} ry={0.62} rz={0.7} target={[0, 0.3, 0]} dir={[0.9, 0.62, 1.4]}>
+      <Spin speed={0.1}>
+        <Mattress position={[0, H_H / 2, 0]} />
+        <Pillow position={[-0.76, TOP_Y + 0.08, 0]} rotation={[0.05, Math.PI / 2, 0]} />
+        <Cushion variant="sage" position={[-0.4, TOP_Y + 0.27, -0.22]} rotation={[0, -0.1, 1.1]} />
+        <Cushion variant="sand" position={[0.55, TOP_Y + 0.1, 0.15]} rotation={[0.05, 0.5, 0]} />
+        {bolls && <group position={[1.2, 0.2, 0.62]} scale={0.34}><Boll seed={5} assets={assets} spin={0} /></group>}
+      </Spin>
+    </Studio3>
   );
 }
 
-function ContactScene({ assets }) {
+/** Stack of cushions with a boll (gallery page). */
+function CushionStack({ assets }) {
   return (
-    <>
-      <Cam position={[0, 1.5, 4.6]} target={[0, 0.25, 0]} fov={30} fit={1.2} />
-      <Bob amp={0.05} rot={0.025}>
-        <group rotation={[0, -0.5, 0]}>
-          <Mattress position={[0, H_H / 2, 0]} />
-          <Cushion variant="sage" position={[-0.55, TOP_Y + 0.25, 0]} rotation={[0, 0, 1.1]} />
-          <Cushion variant="sand" position={[0.25, TOP_Y + 0.09, 0.15]} rotation={[0.05, 0.6, 0]} scale={0.9} />
-        </group>
-      </Bob>
-      <Bob position={[1.35, 0.35, 0.55]} amp={0.08} phase={1}><group scale={0.42}><Boll seed={5} assets={assets} spin={0.25} /></group></Bob>
-      <Bob position={[-1.4, 0.55, 0.2]} amp={0.07} phase={3}><group scale={0.32}><Boll seed={19} assets={assets} spin={0.2} /></group></Bob>
-      <BlobShadow position={[0, -0.02, 0]} scale={[3.4, 2.2]} opacity={0.6} />
-    </>
-  );
-}
-
-function MiniBed() {
-  return (
-    <>
-      <Cam position={[0, 1.7, 4.5]} target={[0, 0.25, 0]} fov={30} fit={1.2} />
-      <Bob amp={0.04} rot={0.02}>
-        <Spin speed={0.14}>
-          <Mattress position={[0, H_H / 2, 0]} />
-          <Pillow position={[-0.8, TOP_Y + 0.08, 0]} rotation={[0.05, Math.PI / 2, 0]} />
-          <Cushion variant="sage" position={[-0.42, TOP_Y + 0.27, -0.2]} rotation={[0, -0.1, 1.1]} />
-          <Cushion variant="sand" position={[0.6, TOP_Y + 0.09, 0.15]} rotation={[0.05, 0.5, 0]} />
-        </Spin>
-      </Bob>
-      <BlobShadow position={[0, -0.02, 0]} scale={[3.2, 3.2]} opacity={0.6} />
-    </>
-  );
-}
-
-function CushionFan() {
-  return (
-    <>
-      <Cam position={[0, 0.6, 3.2]} target={[0, 0.3, 0]} fov={32} fit={1.1} />
-      {['sage', 'cream', 'sand'].map((v, i) => (
-        <Bob key={v} position={[(i - 1) * 0.62, 0.35 + (i === 1 ? 0.06 : 0), i === 1 ? 0.15 : -0.1]} phase={i * 1.7} amp={0.05}>
-          <Cushion variant={v} rotation={[-1.35, (1 - i) * 0.3, (i - 1) * 0.12]} />
-        </Bob>
-      ))}
-      <BlobShadow position={[0, -0.05, 0]} scale={[2.6, 1.2]} opacity={0.55} />
-    </>
-  );
-}
-
-function CushionAndBoll({ assets }) {
-  return (
-    <>
-      <Cam position={[0, 0.7, 3.2]} target={[0, 0.3, 0]} fov={32} fit={1.1} />
-      <Bob position={[-0.25, 0.38, 0]} amp={0.05}><Cushion variant="sage" rotation={[-1.25, 0.35, 0.08]} /></Bob>
-      <Bob position={[0.55, 0.2, 0.25]} amp={0.06} phase={2}><group scale={0.42}><Boll seed={13} assets={assets} spin={0.25} /></group></Bob>
-      <Bob position={[0.45, 0.68, -0.3]} amp={0.05} phase={4}><Cushion variant="sand" rotation={[-1.1, -0.4, -0.1]} scale={0.6} /></Bob>
-      <BlobShadow position={[0, -0.05, 0]} scale={[2.2, 1.2]} opacity={0.55} />
-    </>
+    <Studio3 rx={0.6} ry={0.52} rz={0.45} target={[0, 0.32, 0]} dir={[0.5, 0.55, 1.4]} shadowScale={2}>
+      <Spin speed={0.12}>
+        <Cushion variant="sage" position={[0, 0.12, 0]} rotation={[0, 0.2, 0]} />
+        <Cushion variant="cream" position={[0.02, 0.33, 0.01]} rotation={[0.04, -0.35, 0.02]} scale={0.94} />
+        <Cushion variant="print" position={[-0.01, 0.53, 0]} rotation={[-0.05, 0.6, 0]} scale={0.88} />
+        <group position={[0.5, 0.17, 0.38]} scale={0.3}><Boll seed={13} assets={assets} spin={0} /></group>
+      </Spin>
+    </Studio3>
   );
 }
 
 function SingleCushion() {
   return (
-    <>
-      <Cam position={[0, 0.5, 2.6]} target={[0, 0.3, 0]} fov={32} fit={1} />
-      <Bob position={[0, 0.35, 0]} amp={0.07}><Spin speed={0.3}><Cushion variant="cream" rotation={[-1.3, 0, 0]} /></Spin></Bob>
-      <BlobShadow position={[0, -0.05, 0]} scale={[1.2, 0.8]} opacity={0.5} />
-    </>
+    <Studio3 rx={0.42} ry={0.45} rz={0.3} target={[0, 0.38, 0]} dir={[0.2, 0.3, 1.4]} shadowScale={1.6}>
+      <Bob position={[0, 0.38, 0]} amp={0.04}><Spin speed={0.3}><Cushion variant="print" rotation={[-1.3, 0, 0]} /></Spin></Bob>
+    </Studio3>
   );
 }
 
 // ------------------------------------------------------------------ registry
 const SCENES = {
-  hero: { C: HeroScene, enter: false, react: 0 },
+  hero: { C: HeroScene, enter: false, react: 0, intro: 4.6 },
+  'block-mattress': { C: BlockMattress, react: 0.4 },
+  'block-foam': { C: BlockFoam, react: 0.4 },
+  'block-cushion': { C: BlockCushions, react: 0.4 },
   cotton: { C: CottonCluster },
-  showcase: { C: ShowcaseScene, enter: true, react: 0.25 },
-  transform: { C: TransformScene, react: 0.2 },
-  memories: { C: MemoriesScene },
-  contact: { C: ContactScene },
-  'page-products': { C: MiniBed },
-  'page-gallery': { C: CushionFan },
-  'page-memories': { C: MemoriesScene },
-  'page-about': { C: CottonCluster },
-  'page-contact': { C: CushionAndBoll },
-  'page-404': { C: SingleCushion },
+  'page-products': { C: BedScene, react: 0.3 },
+  'page-gallery': { C: CushionStack, react: 0.3 },
+  'page-memories': { C: PileScene, react: 0.3 },
+  'page-about': { C: CottonCluster, react: 0.5 },
+  'page-contact': { C: p => <BedScene {...p} bolls />, react: 0.3 },
+  'page-404': { C: SingleCushion, react: 0.3 },
 };
 
 function SlotScene({ slot, env, assets, reduced, mobile }) {
   const def = SCENES[slot.variant] || SCENES.cotton;
   const C = def.C;
   return (
-    <Stage track={slot.ref} progress={slot.progress} env={env} reduced={reduced} mobile={mobile} enter={def.enter !== false} react={def.react ?? 1}>
+    <Stage track={slot.ref} progress={slot.progress} env={env} reduced={reduced} mobile={mobile} enter={def.enter !== false} react={def.react ?? 1} intro={def.intro || 0} dark={slot.variant.startsWith('page-')}>
       <C assets={assets} mobile={mobile} reduced={reduced} progress={slot.progress} />
     </Stage>
   );

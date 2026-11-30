@@ -1,263 +1,131 @@
-// Home.jsx — Sharmila Cotton West
-// Block design: hero → product blocks (alternating) → story → why us → memories → CTA
+// Home — Sharmila Cotton West
+// Dark hero (3D bed assembles on load) → product blocks (one 3D scene each) →
+// raw-cotton story → why us → call-to-action band.
+// All 3D is drawn by the one shared canvas (three/slots.jsx); this file holds no three.js.
 import { Link } from 'react-router-dom';
-import { Suspense } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { Float } from '@react-three/drei';
-import HeroCanvas from '../../three/HeroCanvas.jsx';
-import { FloatingMattress, FloatingCushion, FloatingFoam, CottonBoll } from '../../three/MattressScene.jsx';
-import Reveal from '../../components/Reveal.jsx';
+import Reveal, { SplitText } from '../../components/Reveal.jsx';
 import Icon from '../../components/Icon.jsx';
 import CottonMark from '../../components/CottonMark.jsx';
+import { Art3D } from '../../three/slots.jsx';
 import { useSite, useAddress } from '../../components/SiteContext.jsx';
 import { useLang } from '../../lib/i18n.jsx';
 import { useTitle } from './SiteLayout.jsx';
 
-// ─── Inline 3D — fills parent container via CSS ───────────────────────────
-function Scene3D({ children }) {
-  return (
-    <div style={{ position: 'absolute', inset: 0 }} aria-hidden="true">
-      <Canvas
-        dpr={[1, 1.5]}
-        camera={{ position: [0, 0.4, 3.6], fov: 42 }}
-        gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-        style={{ width: '100%', height: '100%', display: 'block', background: 'transparent' }}
-      >
-        <ambientLight intensity={0.75} color="#F5F0E8" />
-        <directionalLight position={[-2, 5, 3]} intensity={2.2} color="#FFE8C0" castShadow />
-        <directionalLight position={[3, 1, -2]} intensity={0.7} color="#D8E8D0" />
-        <Suspense fallback={null}>{children}</Suspense>
-      </Canvas>
-    </div>
-  );
-}
-
-// ─── Product block — scene left/right, text the other side ────────────────
-function ProductBlock({ title, titleGu, desc, tag, tagGu, reverse, children, lang }) {
-  return (
-    <div className={`hp-block ${reverse ? 'hp-block--rev' : ''}`}>
-      <div className="hp-block__scene">
-        <Scene3D>
-          <Float speed={1.0} floatIntensity={0.35} rotationIntensity={0.2}>
-            {children}
-          </Float>
-        </Scene3D>
-      </div>
-      <Reveal className="hp-block__text">
-        {tag && <span className="hp-block__tag">{lang === 'gu' ? tagGu : tag}</span>}
-        <h3>{lang === 'gu' ? titleGu : title}</h3>
-        <p>{desc}</p>
-        <Link to="/contact" className="btn btn-primary btn-sm">
-          {lang === 'gu' ? 'ભાવ પૂછો' : 'Get Price'} <Icon name="arrow" size={14} />
-        </Link>
-      </Reveal>
-    </div>
-  );
-}
+const BLOCKS = [
+  { scene: 'block-mattress', name: 'p1Name', desc: 'p1Desc' },
+  { scene: 'block-foam', name: 'p2Name', desc: 'p2Desc' },
+  { scene: 'block-cushion', name: 'p3Name', desc: 'p3Desc' },
+];
+const WHY = [['leaf', 'why1t', 'why1'], ['scale', 'why2t', 'why2'], ['truck', 'why3t', 'why3'], ['shake', 'why4t', 'why4']];
 
 export default function Home() {
-  const { name, nameGu, tagline, tel, phone } = useSite();
+  const { tel, phone, whatsapp } = useSite();
   const address = useAddress();
-  const { lang, pick } = useLang();
+  const { t, lang } = useLang();
   useTitle(null);
-
-  const brand = pick(name, nameGu);
 
   return (
     <>
-      {/* ══════════════════════════════════════════════════════════
-          HERO — dark, full viewport, 3D background
-      ══════════════════════════════════════════════════════════ */}
-      <section className="hp-hero">
-        <HeroCanvas />
-        <div className="hp-hero__overlay" />
+      {/* ── HERO ───────────────────────────────────────────── */}
+      <section className="hp-hero" aria-labelledby="hp-title">
+        <div className="hp-hero__glow" aria-hidden="true" />
+        <Art3D variant="hero" className="hp-hero__stage" />
         <div className="wrap hp-hero__inner">
-          <div className="hp-hero__pill">
-            <CottonMark size={15} color="#C8A86A" />
-            {lang === 'gu' ? 'હિંમતનગર, ગુજરાત' : 'Himatnagar, Gujarat'}
-          </div>
-          <h1 className="hp-hero__h1">
-            {lang === 'gu' ? (
-              <><span>શ્રેષ્ઠ</span> <span className="accent">કપાસ</span><br />ઉત્પાદનો</>
-            ) : (
-              <><span>Sleep on</span><br /><span className="accent">pure cotton.</span></>
-            )}
-          </h1>
-          <p className="hp-hero__sub">
-            {lang === 'gu'
-              ? 'ગાદલા, ઓશીકા અને ફોમ — ૩૦+ વર્ષ, હિંમતનગર'
-              : 'Mattresses, cushions & foam — 30+ years, Himatnagar.'}
-          </p>
-          <div className="hp-hero__btns">
-            <Link to="/products" className="btn btn-gold">
-              {lang === 'gu' ? 'ઉત્પાદનો' : 'View Products'} <Icon name="arrow" size={15} />
-            </Link>
-            <Link to="/contact" className="btn btn-light">
-              {lang === 'gu' ? 'સંપર્ક' : 'Contact Us'}
-            </Link>
-          </div>
-          <div className="hp-hero__addr">
-            <Icon name="pin" size={13} /> {address}
+          <div className="hp-hero__copy">
+            <span className="hp-hero__pill"><CottonMark size={16} /> {t('heroPlace')}</span>
+            <h1 className="hp-hero__h1" id="hp-title" key={lang}>
+              <SplitText text={t('heroL1')} />
+              <br />
+              <SplitText text={t('heroL2')} className="accent" start={2} />
+            </h1>
+            <p className="hp-hero__sub">{t('heroLead')}</p>
+            <div className="hp-hero__btns">
+              <Link to="/products" className="btn btn-gold btn-lg magnetic">{t('viewProducts')} <Icon name="arrow" size={16} /></Link>
+              <Link to="/contact" className="btn btn-outline-light btn-lg magnetic">{t('contactUs')}</Link>
+            </div>
+            <p className="hp-hero__addr"><Icon name="pin" size={14} /> {address}</p>
           </div>
         </div>
-        <a href="#products" className="hp-hero__down" aria-label="Scroll down">
-          <Icon name="down" size={22} />
-        </a>
+        <a href="#products" className="hp-hero__down" aria-label={t('scrollCue')}><Icon name="down" size={20} /></a>
       </section>
 
-      {/* ══════════════════════════════════════════════════════════
-          INTRO STRIP — 3 stat boxes
-      ══════════════════════════════════════════════════════════ */}
-      <div className="hp-strip">
-        {[
-          { n: '30+', l: lang === 'gu' ? 'વર્ષ અનુભવ' : 'Years Experience' },
-          { n: '100%', l: lang === 'gu' ? 'શુદ્ધ કપાસ' : 'Natural Cotton' },
-          { n: 'Gujarat', l: lang === 'gu' ? 'ઉત્પત્તિ' : 'Origin' },
-        ].map(({ n, l }) => (
-          <div key={l} className="hp-strip__item">
-            <strong>{n}</strong>
-            <span>{l}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════
-          PRODUCTS — alternating blocks
-      ══════════════════════════════════════════════════════════ */}
-      <section className="hp-products" id="products">
+      {/* ── PRODUCTS ───────────────────────────────────────── */}
+      <section className="hp-products" id="products" aria-labelledby="hp-products-title">
         <div className="wrap">
           <Reveal className="hp-sec-head">
-            <span className="eyebrow">{lang === 'gu' ? 'અમારા ઉત્પાદનો' : 'What We Make'}</span>
-            <h2>{lang === 'gu' ? 'ઘર માટે શ્રેષ્ઠ' : 'The Best for Every Home'}</h2>
+            <span className="eyebrow">{t('productsEyebrow')}</span>
+            <h2 id="hp-products-title">{t('productsTitle')}</h2>
           </Reveal>
-
-          <ProductBlock
-            title="Cotton Mattress" titleGu="કોટન ગાદલું"
-            desc={lang === 'gu'
-              ? 'ગુજરાત ના ખેતર માંથી સીધો કપાસ — હાથ ટાંકા, ટકાઉ ઢક્કણ. દરેક ઘર માટે.'
-              : 'Pure cotton sourced directly from Gujarat farms, hand-stitched cover, built to last.'}
-            tag="Cotton Mattress" tagGu="કોટન ગાદલું"
-            reverse={false} lang={lang}
-          >
-            <FloatingMattress seed={1} />
-          </ProductBlock>
-
-          <ProductBlock
-            title="Foam Mattress" titleGu="ફોમ ગાદલું"
-            desc={lang === 'gu'
-              ? 'ઉચ્ચ ઘનતા ફોમ + કોટન ટોપર — ઉંઘ માટે ઉત્તમ આધાર.'
-              : 'High-density support foam with a cotton topper. Designed for restful, supported sleep.'}
-            tag="Foam Mattress" tagGu="ફોમ ગાદલું"
-            reverse={true} lang={lang}
-          >
-            <FloatingFoam seed={7} />
-          </ProductBlock>
-
-          <ProductBlock
-            title="Cotton Cushion" titleGu="કોટન ઓશીકું"
-            desc={lang === 'gu'
-              ? 'નરમ કપાસ ભરણ, પ્રિન્ટેડ ઢક્કણ — ઘરમાં આરામ.'
-              : 'Soft cotton fill with a printed fabric cover. Comfortable all night, every night.'}
-            tag="Cotton Cushion" tagGu="કોટન ઓશીકું"
-            reverse={false} lang={lang}
-          >
-            <FloatingCushion seed={3} />
-          </ProductBlock>
-        </div>
-      </section>
-
-      {/* ══════════════════════════════════════════════════════════
-          STORY — dark split block
-      ══════════════════════════════════════════════════════════ */}
-      <section className="hp-story">
-        <div className="hp-story__visual" aria-hidden="true">
-          <Scene3D>
-            <Float speed={0.7} floatIntensity={0.4}>
-              <CottonBoll position={[-0.2, 0.1, 0]} scale={2.2} seed={5} animate />
-            </Float>
-            <Float speed={1.0} floatIntensity={0.3}>
-              <CottonBoll position={[0.8, 0.5, -0.5]} scale={1.4} seed={12} animate />
-            </Float>
-            <Float speed={0.6} floatIntensity={0.5}>
-              <CottonBoll position={[-0.7, -0.5, 0.2]} scale={1.0} seed={18} animate />
-            </Float>
-          </Scene3D>
-          <div className="hp-story__label">{lang === 'gu' ? 'ગુજરાત કપાસ' : 'Gujarat Cotton'}</div>
-        </div>
-        <div className="hp-story__text">
-          <Reveal>
-            <span className="eyebrow">{lang === 'gu' ? 'અમારી વાર્તા' : 'Our Story'}</span>
-            <h2>{lang === 'gu' ? 'ખેતરથી ઘર સુધી' : 'Field to Home'}</h2>
-            <p>
-              {lang === 'gu'
-                ? 'SHARMILA COTTON WEST ૩૦ વર્ષ'
-                    + 'થી ગુજરાતના ખેડૂત પાસેથી સીધો કપાસ ખરીદીને '
-                    + 'ઉત્તમ ગાદલા-ઓશીકા બનાવી ઘર-ઘર પહોંચાડે છે.'
-                : 'For 30 years we have sourced raw cotton directly from Gujarat farmers '
-                    + "and turned it into quality mattresses and cushions — no shortcuts."}
-            </p>
-            <p>
-              {lang === 'gu'
-                ? 'GIDC, મોતીપુરા, હિંમતનગર — ઉત્તર ગુજરાત.'
-                : 'Based at GIDC Motipura, Himatnagar. Supplying North Gujarat and Saurashtra.'}
-            </p>
-            <Link to="/about" className="btn btn-primary" style={{ marginTop: 20 }}>
-              {lang === 'gu' ? 'વધુ જાણો' : 'About Us'} <Icon name="arrow" size={14} />
-            </Link>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* ══════════════════════════════════════════════════════════
-          WHY US — 4 clean icon blocks
-      ══════════════════════════════════════════════════════════ */}
-      <section className="hp-why">
-        <div className="wrap">
-          <Reveal className="hp-sec-head">
-            <span className="eyebrow">{lang === 'gu' ? 'શા માટે?' : 'Why Choose Us'}</span>
-            <h2>{lang === 'gu' ? 'ભરોસો, ગુણ, ઝડપ' : 'Quality You Can Trust'}</h2>
-          </Reveal>
-          <div className="hp-why__grid">
-            {[
-              { icon: 'leaf',  en: 'Pure Cotton',   gu: 'શુદ્ધ કપાસ',    desc: lang === 'gu' ? '100% કુદરતી કપાસ, સીધો ખેડૂત પાસેથી.' : '100% natural cotton sourced from Gujarat farms.' },
-              { icon: 'scale', en: 'Fair Pricing',  gu: 'ઉચિત ભાવ',     desc: lang === 'gu' ? 'ફેક્ટરી ભાવ — કોઈ વચેટિયા નહીં.' : 'Factory-direct rates — no middlemen, no markups.' },
-              { icon: 'truck', en: 'Fast Delivery', gu: 'ઝડપી ડિલિવરી', desc: lang === 'gu' ? 'ઉત્તર ગુજરાત સમ-દિન ડિલિવરી.' : 'Same-day dispatch across North Gujarat.' },
-              { icon: 'shake', en: '30+ Years',     gu: '30+ વર્ષ',      desc: lang === 'gu' ? 'ત્રણ દાયકા ઘરો અને વ્યાપારીઓ સાથે.' : 'Three decades of trust with families and trade buyers.' },
-            ].map(({ icon, en, gu, desc }, i) => (
-              <Reveal key={en} delay={i * 70} className="hp-why__card">
-                <div className="hp-why__icon"><Icon name={icon} size={22} /></div>
-                <h3>{lang === 'gu' ? gu : en}</h3>
-                <p>{desc}</p>
+          <div className="hp-blocks">
+            {BLOCKS.map((b, i) => (
+              <Reveal key={b.scene} className={`hp-block ${i % 2 ? 'hp-block--rev' : ''}`}>
+                <div className="hp-block__scene"><Art3D variant={b.scene} className="fill" /></div>
+                <div className="hp-block__text">
+                  <span className="hp-block__num">0{i + 1}</span>
+                  <h3>{t(b.name)}</h3>
+                  <p>{t(b.desc)}</p>
+                  <div className="hp-block__actions">
+                    <Link to="/contact" className="btn btn-primary magnetic">{t('askPrice')} <Icon name="arrow" size={15} /></Link>
+                    <Link to="/products" className="btn btn-ghost">{t('allProducts')}</Link>
+                  </div>
+                </div>
               </Reveal>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ══════════════════════════════════════════════════════════
-          CTA BAND
-      ══════════════════════════════════════════════════════════ */}
-      <section className="hp-cta">
+      {/* ── RAW COTTON STORY ───────────────────────────────── */}
+      <section className="hp-story" aria-labelledby="hp-story-title">
+        <div className="hp-story__visual">
+          <Art3D variant="cotton" className="fill" />
+          <span className="hp-story__label" aria-hidden="true">{t('storyEyebrow')}</span>
+        </div>
+        <div className="hp-story__text">
+          <Reveal>
+            <span className="eyebrow">{t('storyEyebrow')}</span>
+            <h2 id="hp-story-title">{t('storyTitle')}</h2>
+            <p>{t('storyText')}</p>
+            <p>{t('storyText2')}</p>
+            <Link to="/about" className="btn btn-primary magnetic">{t('aboutUs')} <Icon name="arrow" size={15} /></Link>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ── WHY US ─────────────────────────────────────────── */}
+      <section className="hp-why" aria-labelledby="hp-why-title">
+        <div className="wrap">
+          <Reveal className="hp-sec-head">
+            <span className="eyebrow">{t('whyEyebrow')}</span>
+            <h2 id="hp-why-title">{t('whyTitle')}</h2>
+            <p>{t('whySub')}</p>
+          </Reveal>
+          <div className="hp-why__grid">
+            {WHY.map(([icon, title, desc], i) => (
+              <Reveal key={title} delay={i * 80}>
+                <div className="hp-why__card lift">
+                  <div className="hp-why__icon"><Icon name={icon} size={22} /></div>
+                  <h3>{t(title)}</h3>
+                  <p>{t(desc)}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── CTA ────────────────────────────────────────────── */}
+      <section className="hp-cta" aria-labelledby="hp-cta-title">
         <div className="wrap">
           <Reveal className="hp-cta__inner">
-            <div>
-              <h2>{lang === 'gu' ? 'ઓર્ડર અથવા પૂછપરછ?' : 'Ready to Order?'}</h2>
-              <p>{lang === 'gu' ? 'ફોન, WhatsApp — ૨૪ કલાક ઉપલબ્ધ' : 'Call or WhatsApp — we respond within the hour.'}</p>
+            <div className="hp-cta__copy">
+              <h2 id="hp-cta-title">{t('ctaTitle')}</h2>
+              <p>{phone ? t('talkCall') : t('talkNoCall')}</p>
             </div>
             <div className="hp-cta__btns">
-              {tel && (
-                <a href={tel} className="btn btn-gold">
-                  <Icon name="phone" size={15} /> {phone}
-                </a>
-              )}
-              {phone && (
-                <a href={`https://wa.me/91${phone.replace(/\D/g, '')}`} className="btn btn-light" target="_blank" rel="noopener noreferrer">
-                  <Icon name="whatsapp" size={15} /> WhatsApp
-                </a>
-              )}
-              <Link to="/contact" className="btn btn-glass" style={{ color: 'var(--ink)' }}>
-                {lang === 'gu' ? 'ફોર્મ' : 'Enquiry Form'}
-              </Link>
+              {tel && <a href={tel} className="btn btn-gold btn-lg magnetic"><Icon name="phone" size={16} /> {phone}</a>}
+              {whatsapp && <a href={whatsapp} className="btn btn-outline-light btn-lg" target="_blank" rel="noopener noreferrer"><Icon name="chat" size={16} /> {t('whatsapp')}</a>}
+              <Link to="/contact" className="btn btn-outline-light btn-lg">{t('enquiryForm')}</Link>
             </div>
           </Reveal>
         </div>

@@ -19,13 +19,13 @@ function spread(f, half, r, k = 0.22) {
 /**
  * Soft box: rounded box whose top/bottom can puff up, sides can pinch inwards and
  * top can be tufted (dimples at given points).
- * opts: { w, h, d, r, bulge, bulgeBottom, pinch, tufts: [[x,z]], tuftDepth, tuftRadius, tuftBottom, density }
+ * opts: { w, h, d, r, bulge, bulgeBottom, pinch, sideBulge, tufts: [[x,z]], tuftDepth, tuftRadius, tuftBottom, density }
  * UVs are planar (top view) in 0..1, so a cover texture prints straight across.
  */
 export function softBoxGeometry(opts) {
   const key = JSON.stringify(opts) + QUALITY;
   return cached(key, () => {
-    const { w, h, d, r = 0.05, bulge = 0, bulgeBottom = bulge, pinch = 0, tufts = [], tuftDepth = 0,
+    const { w, h, d, r = 0.05, bulge = 0, bulgeBottom = bulge, pinch = 0, sideBulge = 0, tufts = [], tuftDepth = 0,
       tuftRadius = 0.06, tuftBottom = false, density = 44 } = opts;
     const q = density * QUALITY;
     const nx = Math.max(10, Math.round(w * q)), nz = Math.max(10, Math.round(d * q)), ny = Math.max(6, Math.round(h * q * 1.2) + 4);
@@ -46,6 +46,7 @@ export function softBoxGeometry(opts) {
       n.subVectors(v, inner);
       if (n.lengthSq() > 1e-12) v.copy(inner).add(n.normalize().multiplyScalar(rr));
       let { x, y, z } = v;
+      const fyy = Math.max(0, 1 - (y / hh) * (y / hh));   // 1 at mid-height, 0 at top/bottom
       const ox = THREE.MathUtils.clamp(x / hw, -1, 1), oz = THREE.MathUtils.clamp(z / hd, -1, 1);
       const fx = 1 - ox * ox, fz = 1 - oz * oz;
       // loft: top (and optionally bottom) rise towards the centre
@@ -60,8 +61,15 @@ export function softBoxGeometry(opts) {
       }
       // pinch: sides curve inwards, corners stay out
       x *= 1 - pinch * fz; z *= 1 - pinch * fx;
+      // sides bow outwards at mid-height (stuffed look)
+      if (sideBulge) { x += ox * sideBulge * fyy * Math.sqrt(fz); z += oz * sideBulge * fyy * Math.sqrt(fx); }
       pos.setXYZ(i, x, y, z);
-      uv[i * 2] = ox * 0.5 + 0.5; uv[i * 2 + 1] = oz * 0.5 + 0.5;
+      // UVs: top view, with the sides "unfolded" outwards from the top/bottom edge
+      // (like a box net) so a print continues over the sides instead of smearing.
+      const down = Math.max(0, hh - Math.abs(v.y));
+      const wx = Math.pow(Math.abs(ox), 10), wz = Math.pow(Math.abs(oz), 10);
+      uv[i * 2] = (x + Math.sign(x) * down * wx) / w + 0.5;
+      uv[i * 2 + 1] = (z + Math.sign(z) * down * wz) / d + 0.5;
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.computeVertexNormals();

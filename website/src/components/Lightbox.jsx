@@ -1,6 +1,7 @@
 import { useEffect, useCallback } from 'react';
 import Icon from './Icon.jsx';
 import { date } from '../lib/format.js';
+import { pauseSmoothScroll } from '../pages/site/smooth.js';
 
 export default function Lightbox({ items, index, onClose, onIndex }) {
   const item = items[index];
@@ -8,8 +9,8 @@ export default function Lightbox({ items, index, onClose, onIndex }) {
   useEffect(() => {
     const onKey = e => { if (e.key === 'Escape') onClose(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
     document.addEventListener('keydown', onKey);
-    const o = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = o; };
+    const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; pauseSmoothScroll(true);
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = o; pauseSmoothScroll(false); };
   }, [go, onClose]);
   if (!item) return null;
   return (
