@@ -91,7 +91,7 @@ export default function Home() {
   return (
     <>
       {/* ══════════════════════════════════════════════════════════
-          HERO — full-viewport cinematic 3D stage
+          HERO — dark forest, text left, 3D right
       ══════════════════════════════════════════════════════════ */}
       <section className="lp-hero" aria-label="Welcome">
         <HeroCanvas />
@@ -99,24 +99,35 @@ export default function Home() {
 
         <div className="lp-hero__content wrap">
           <Reveal className="lp-hero__eyebrow">
-            <CottonMark size={20} color="var(--sand)" />
+            <CottonMark size={18} color="#E0C88A" />
             <span>{lang === 'gu' ? 'ગુજરાત · હિંમતનગર' : 'Himatnagar · Gujarat'}</span>
           </Reveal>
 
           <Reveal delay={80} className="lp-hero__heading">
             <h1>
-              <span className="lp-hero__brand">{brand}</span>
-              <span className="lp-hero__sub">
-                {lang === 'gu' ? 'ગુજરાતનો ભરોસો, ઘરઘરનો આરામ' : "Gujarat's Cotton Comfort"}
-              </span>
+              {lang === 'gu' ? (
+                <>
+                  <span className="lp-hero__brand">
+                    શ્રેષ્ઠ <span className="hi">કપાસ</span>
+                  </span>
+                  <span className="lp-hero__sub">ગુજરાતનો ભરોસો, ઘરઘરનો આરામ</span>
+                </>
+              ) : (
+                <>
+                  <span className="lp-hero__brand">
+                    Sleep on<br /><span className="hi">pure cotton.</span>
+                  </span>
+                  <span className="lp-hero__sub">Himatnagar · Gujarat · Since 1994</span>
+                </>
+              )}
             </h1>
           </Reveal>
 
           <Reveal delay={160} className="lp-hero__lead">
             <p>
               {lang === 'gu'
-                ? 'શ્રેષ્ઠ કપાસ ગાદલા, ઓશીકા અને ફોમ ઉત્પાદનો — ૩૦+ વર્ષ'
-                : 'Premium cotton mattresses, cushions and foam products — 30+ years.'}
+                ? 'ઉત્તમ કપાસ ગાદલા, ઓશીકા અને ફોમ ઉત્પાદનો — ૩૦+ વર્ષ'
+                : 'Premium cotton mattresses, cushions and foam products made and supplied from Himatnagar.'}
             </p>
           </Reveal>
 
@@ -124,33 +135,35 @@ export default function Home() {
             <Link to="/products" className="btn btn-gold">
               {lang === 'gu' ? 'ઉત્પાદનો જુઓ' : 'View Products'} <Icon name="arrow" size={16} />
             </Link>
-            <Link to="/contact" className="btn btn-glass">
-              {lang === 'gu' ? 'સંપર્ક કરો' : 'Get in Touch'}
+            <Link to="/contact" className="btn btn-light">
+              {lang === 'gu' ? 'સંપર્ક કરો' : 'Contact us'}
             </Link>
           </Reveal>
 
-          <Reveal delay={320} className="lp-hero__location">
-            <Icon name="pin" size={14} /> {address}
-          </Reveal>
-        </div>
-
-        {/* Stats strip inside hero */}
-        <div className="lp-hero__stats">
-          {[
-            { n: '100%', l: lang === 'gu' ? 'શુદ્ધ કપાસ' : 'Natural Cotton' },
-            { n: '30+', l: lang === 'gu' ? 'વર્ષ' : 'Years' },
-            { n: 'Gujarat', l: lang === 'gu' ? 'ઉત્પત્તિ' : 'Origin' },
-            { n: '24h', l: lang === 'gu' ? 'ડિલિવરી' : 'Delivery' },
-          ].map(({ n, l }) => (
-            <div key={l} className="lp-hero__stat">
-              <span className="lp-hero__stat-n">{n}</span>
-              <span className="lp-hero__stat-l">{l}</span>
+          <Reveal delay={300}>
+            <div className="lp-hero__stats">
+              {[
+                { n: '100%', l: lang === 'gu' ? 'શુદ્ધ કપાસ' : 'Natural Cotton' },
+                { n: '30+',  l: lang === 'gu' ? 'વર્ષ'       : 'Years'          },
+                { n: 'GJ',   l: lang === 'gu' ? 'ગુજરાત'     : 'Gujarat'        },
+                { n: '24h',  l: lang === 'gu' ? 'ડિલિવરી'    : 'Delivery'       },
+              ].map(({ n, l }) => (
+                <div key={l} className="lp-hero__stat">
+                  <span className="lp-hero__stat-n">{n}</span>
+                  <span className="lp-hero__stat-l">{l}</span>
+                </div>
+              ))}
             </div>
-          ))}
+          </Reveal>
+
+          <div className="lp-hero__location">
+            <Icon name="pin" size={13} /> {address}
+          </div>
         </div>
 
         <a href="#our-products" className="lp-hero__scroll" aria-label="Scroll down">
-          <span className="lp-hero__scroll-dot" />
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+          <span>scroll</span>
         </a>
       </section>
 
