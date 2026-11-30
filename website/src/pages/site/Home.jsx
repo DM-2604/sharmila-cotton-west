@@ -1,10 +1,14 @@
-// Home — Sharmila Cotton West landing page.
-// Layout: cinematic hero → scroll story band → product showcase → cotton origins →
-//         memories teaser → why us → contact strip
+// Home.jsx — Sharmila Cotton West landing page
+// Sections: cinematic 3D hero → stats band → products showcase →
+//           cotton story split → why us cards → memories teaser → contact CTA
 import { Link } from 'react-router-dom';
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { Float } from '@react-three/drei';
 import HeroCanvas from '../../three/HeroCanvas.jsx';
-import { Art3D } from '../../three/slots.jsx';
+import {
+  FloatingMattress, FloatingCushion, FloatingFoam, CottonBoll,
+} from '../../three/MattressScene.jsx';
 import Reveal from '../../components/Reveal.jsx';
 import Icon from '../../components/Icon.jsx';
 import ProductCard from '../../components/ProductCard.jsx';
@@ -15,17 +19,52 @@ import { useApi } from '../../lib/useApi.js';
 import { useLang } from '../../lib/i18n.jsx';
 import { useTitle } from './SiteLayout.jsx';
 
-const FEATURES = [
-  ['leaf', 'why1t', 'why1'],
-  ['scale', 'why2t', 'why2'],
-  ['truck', 'why3t', 'why3'],
-  ['shake', 'why4t', 'why4'],
+// ─── Inline 3D panels ──────────────────────────────────────────────────────
+function MiniScene({ children, style }) {
+  return (
+    <div className="mini-3d" style={style} aria-hidden="true">
+      <Canvas
+        dpr={[1, 1.5]}
+        camera={{ position: [0, 0.5, 3.2], fov: 42 }}
+        gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+        style={{ background: 'transparent' }}
+      >
+        <ambientLight intensity={0.7} color="#EEF4F0" />
+        <directionalLight position={[-2, 4, 2]} intensity={2.2} color="#FFE8C4" castShadow />
+        <directionalLight position={[3, 1, -2]} intensity={0.8} color="#C8DFD0" />
+        <Suspense fallback={null}>{children}</Suspense>
+      </Canvas>
+    </div>
+  );
+}
+
+// ─── Scroll progress for a ref ─────────────────────────────────────────────
+function useScrollProgress(ref) {
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) setProgress(1); },
+      { threshold: 0.15 },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [ref]);
+  return progress;
+}
+
+const PRODUCTS_3D = [
+  { label: 'Cotton Mattress', labelGu: 'કોટન ગાદલું', desc: 'Pure cotton filling, hand-stitched cover', Scene: FloatingMattress, seed: 1, color: '#E8F4EC' },
+  { label: 'Foam Mattress', labelGu: 'ફોમ ગાદલું', desc: 'High-density comfort foam with cotton topper', Scene: FloatingFoam, seed: 7, color: '#F4F0E8' },
+  { label: 'Cotton Cushion', labelGu: 'કોટન ઓશીકું', desc: 'Soft cotton cushion for all-night support', Scene: FloatingCushion, seed: 3, color: '#EAF0F4' },
 ];
 
-const STATS = [
-  { num: '100%', labelKey: 'statNatural' },
-  { num: '30+', labelKey: 'statYears' },
-  { num: 'Gujarat', labelKey: 'statOrigin' },
+const WHY_US = [
+  { icon: 'leaf', title: 'Pure Cotton', titleGu: 'શુદ્ધ કપાસ', desc: '100% natural cotton sourced directly from Gujarat farms.' },
+  { icon: 'scale', title: 'Fair Pricing', titleGu: 'ઉચિત ભાવ', desc: 'Factory-direct rates — no middlemen, no markups.' },
+  { icon: 'truck', title: 'Fast Delivery', titleGu: 'ઝડપી ડિલિવરી', desc: 'Same-day dispatch across Himatnagar and North Gujarat.' },
+  { icon: 'shake', title: '30+ Years', titleGu: '30+ વર્ષ', desc: 'Three decades of trust with retailers and households.' },
 ];
 
 export default function Home() {
@@ -33,185 +72,297 @@ export default function Home() {
   const address = useAddress();
   const { t, lang, pick } = useLang();
   useTitle(null);
+
   const products = useApi('/api/public/products', { auth: false });
   const memories = useApi('/api/public/gallery', { auth: false, query: { type: 'memory' } });
   const list = products.data || [];
   const mem = (memories.data || []).slice(0, 3);
   const brand = pick(name, nameGu);
-  const heroRef = useRef(null);
-  const [scrolled, setScrolled] = useState(false);
 
+  const storyRef = useRef(null);
+  const [activeProduct, setActiveProduct] = useState(0);
+
+  // cycle active product card
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 60);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    const id = setInterval(() => setActiveProduct(p => (p + 1) % PRODUCTS_3D.length), 3200);
+    return () => clearInterval(id);
   }, []);
 
   return (
     <>
-      {/* ── HERO ─────────────────────────────────────────────────────────── */}
-      <section className="home-hero" aria-label="Introduction" ref={heroRef}>
+      {/* ══════════════════════════════════════════════════════════
+          HERO — full-viewport cinematic 3D stage
+      ══════════════════════════════════════════════════════════ */}
+      <section className="lp-hero" aria-label="Welcome">
         <HeroCanvas />
-        <div className="home-hero__overlay" />
-        <div className="wrap home-hero__inner">
-          <Reveal className="home-hero__content">
-            <div className="home-hero__badge">
-              <CottonMark size={22} color="#D9A85B" />
-              <span>{t('heroEyebrow')}</span>
-            </div>
-            <h1 className="home-hero__title">
-              {brand}
-              <em>{lang === 'gu' ? t('tagline') : (tagline || t('tagline'))}</em>
-            </h1>
-            <p className="home-hero__lead">{t('heroLead')}</p>
-            <div className="home-hero__ctas">
-              <Link to="/products" className="btn btn-gold">
-                {t('viewProducts')} <Icon name="arrow" size={18} />
-              </Link>
-              <Link to="/contact" className="btn btn-light">{t('contactUs')}</Link>
-            </div>
-            <div className="home-hero__loc">
-              <Icon name="pin" size={16} /> {address}
-            </div>
+        <div className="lp-hero__gradient" />
+
+        <div className="lp-hero__content wrap">
+          <Reveal className="lp-hero__eyebrow">
+            <CottonMark size={20} color="var(--sand)" />
+            <span>{lang === 'gu' ? 'ગુજરાત · હિંમતનગર' : 'Himatnagar · Gujarat'}</span>
           </Reveal>
 
-          {/* stats bar */}
-          <div className="home-hero__stats">
-            {STATS.map(({ num, labelKey }) => (
-              <div key={labelKey} className="home-hero__stat">
-                <span className="home-hero__stat-num">{num}</span>
-                <span className="home-hero__stat-label">{t(labelKey)}</span>
-              </div>
-            ))}
-          </div>
+          <Reveal delay={80} className="lp-hero__heading">
+            <h1>
+              <span className="lp-hero__brand">{brand}</span>
+              <span className="lp-hero__sub">
+                {lang === 'gu' ? 'ગુજરાતનો ભરોસો, ઘરઘરનો આરામ' : "Gujarat's Cotton Comfort"}
+              </span>
+            </h1>
+          </Reveal>
+
+          <Reveal delay={160} className="lp-hero__lead">
+            <p>
+              {lang === 'gu'
+                ? 'શ્રેષ્ઠ કપાસ ગાદલા, ઓશીકા અને ફોમ ઉત્પાદનો — ૩૦+ વર્ષ'
+                : 'Premium cotton mattresses, cushions and foam products — 30+ years.'}
+            </p>
+          </Reveal>
+
+          <Reveal delay={240} className="lp-hero__actions">
+            <Link to="/products" className="btn btn-gold">
+              {lang === 'gu' ? 'ઉત્પાદનો જુઓ' : 'View Products'} <Icon name="arrow" size={16} />
+            </Link>
+            <Link to="/contact" className="btn btn-glass">
+              {lang === 'gu' ? 'સંપર્ક કરો' : 'Get in Touch'}
+            </Link>
+          </Reveal>
+
+          <Reveal delay={320} className="lp-hero__location">
+            <Icon name="pin" size={14} /> {address}
+          </Reveal>
         </div>
-        <a href="#products" className="home-hero__scroll" aria-label={t('scrollCue')}>
-          <span />
+
+        {/* Stats strip inside hero */}
+        <div className="lp-hero__stats">
+          {[
+            { n: '100%', l: lang === 'gu' ? 'શુદ્ધ કપાસ' : 'Natural Cotton' },
+            { n: '30+', l: lang === 'gu' ? 'વર્ષ' : 'Years' },
+            { n: 'Gujarat', l: lang === 'gu' ? 'ઉત્પત્તિ' : 'Origin' },
+            { n: '24h', l: lang === 'gu' ? 'ડિલિવરી' : 'Delivery' },
+          ].map(({ n, l }) => (
+            <div key={l} className="lp-hero__stat">
+              <span className="lp-hero__stat-n">{n}</span>
+              <span className="lp-hero__stat-l">{l}</span>
+            </div>
+          ))}
+        </div>
+
+        <a href="#our-products" className="lp-hero__scroll" aria-label="Scroll down">
+          <span className="lp-hero__scroll-dot" />
         </a>
       </section>
 
-      {/* ── PRODUCTS SHOWCASE ──────────────────────────────────────────── */}
-      <section className="home-products" id="products">
+      {/* ══════════════════════════════════════════════════════════
+          PRODUCTS — 3D product cards row
+      ══════════════════════════════════════════════════════════ */}
+      <section className="lp-products" id="our-products">
         <div className="wrap">
-          <div className="home-products__head">
-            <Reveal>
-              <span className="eyebrow">{t('ourProducts')}</span>
-              <h2>{t('highlights')}</h2>
-              <p className="home-products__sub">{t('productsSub')}</p>
-            </Reveal>
-            <Reveal delay={120} className="home-products__art">
-              <Art3D variant="showcase" className="art-showcase" />
-            </Reveal>
+          <Reveal className="lp-section-head">
+            <span className="eyebrow">{lang === 'gu' ? 'અમારા ઉત્પાદનો' : 'Our Products'}</span>
+            <h2>{lang === 'gu' ? 'ઘરઘર માટે શ્રેષ્ઠ' : 'The Best for Every Home'}</h2>
+            <p>{lang === 'gu' ? 'ગ્રાહકો અને વ્યાપારી ખરીદારો માટે ટોચની ગુણવત્તા' : 'Top quality for retail customers and trade buyers alike.'}</p>
+          </Reveal>
+
+          {/* 3D product showcase */}
+          <div className="lp-products__3d-row">
+            {PRODUCTS_3D.map(({ label, labelGu, desc, Scene, seed, color }, i) => (
+              <Reveal
+                key={label}
+                delay={i * 100}
+                className={`lp-products__3d-card ${activeProduct === i ? 'active' : ''}`}
+                style={{ '--card-color': color }}
+                onClick={() => setActiveProduct(i)}
+              >
+                <MiniScene style={{ height: 200 }}>
+                  <Float speed={1.2} floatIntensity={0.4} rotationIntensity={0.3}>
+                    <Scene position={[0, 0, 0]} seed={seed} />
+                  </Float>
+                </MiniScene>
+                <div className="lp-products__3d-info">
+                  <h3>{lang === 'gu' ? labelGu : label}</h3>
+                  <p>{desc}</p>
+                </div>
+              </Reveal>
+            ))}
           </div>
 
+          {/* API product catalogue */}
           {products.loading ? (
-            <div className="spinner" role="status" aria-label={t('loading')} />
-          ) : list.length ? (
-            <div className="home-products__grid">
-              {list.slice(0, 6).map((p, i) => (
-                <Reveal key={p.id} delay={(i % 3) * 80}>
-                  <ProductCard p={p} />
-                </Reveal>
-              ))}
-            </div>
-          ) : (
-            <EmptyState title={t('catalogueSoon')}>{t('catalogueSoonText')}</EmptyState>
-          )}
-
-          <Reveal className="home-products__more" delay={200}>
-            <Link to="/products" className="btn btn-primary">
-              {t('allProducts')} <Icon name="arrow" size={18} />
-            </Link>
-          </Reveal>
+            <div className="spinner" role="status" />
+          ) : list.length > 0 ? (
+            <>
+              <div className="lp-products__grid">
+                {list.slice(0, 6).map((p, i) => (
+                  <Reveal key={p.id} delay={(i % 3) * 70}>
+                    <ProductCard p={p} />
+                  </Reveal>
+                ))}
+              </div>
+              <Reveal className="lp-products__more" delay={180}>
+                <Link to="/products" className="btn btn-primary">
+                  {lang === 'gu' ? 'બધા ઉત્પાદનો' : 'All Products'} <Icon name="arrow" size={16} />
+                </Link>
+              </Reveal>
+            </>
+          ) : null}
         </div>
       </section>
 
-      {/* ── COTTON ORIGINS — split visual section ───────────────────────── */}
-      <section className="home-origins">
-        <div className="home-origins__visual">
-          <Art3D variant="bolls" className="art-origins" />
+      {/* ══════════════════════════════════════════════════════════
+          COTTON STORY — split screen, 3D bolls left
+      ══════════════════════════════════════════════════════════ */}
+      <section className="lp-story" ref={storyRef}>
+        <div className="lp-story__visual" aria-hidden="true">
+          <MiniScene style={{ height: '100%' }}>
+            <Float speed={0.8} floatIntensity={0.5}>
+              <CottonBoll position={[-0.3, 0, 0]} scale={2.4} seed={5} animate />
+            </Float>
+            <Float speed={1.2} floatIntensity={0.3}>
+              <CottonBoll position={[0.8, 0.5, -0.5]} scale={1.6} seed={12} animate />
+            </Float>
+            <Float speed={0.6} floatIntensity={0.4}>
+              <CottonBoll position={[-0.6, -0.4, 0.3]} scale={1.2} seed={18} animate />
+            </Float>
+          </MiniScene>
+          <div className="lp-story__visual-label">
+            {lang === 'gu' ? 'ગુજરાત કપાસ' : 'Gujarat Cotton'}
+          </div>
         </div>
-        <div className="home-origins__text">
+
+        <div className="lp-story__text">
           <Reveal>
-            <span className="eyebrow">{t('originsEyebrow')}</span>
-            <h2>{t('originsTitle')}</h2>
-            <p>{t('originsText')}</p>
-            <Link to="/about" className="btn btn-ghost" style={{ marginTop: 20 }}>
-              {t('about')} <Icon name="arrow" size={16} />
+            <span className="eyebrow">{lang === 'gu' ? 'અમારી વાર્તા' : 'Our Story'}</span>
+            <h2>
+              {lang === 'gu'
+                ? 'ખેતરથી ઘર સુધી'
+                : 'From the Field to Your Home'}
+            </h2>
+            <p>
+              {lang === 'gu'
+                ? 'SHARMILA COTTON WEST ૩૦ વર્ષ'
+                    + ' થી ગુજરાતના ખેડૂત પાસેથી સીધો કપાસ ખરીદીને, '
+                    + 'ઉત્તમ ગાદલા અને ઓશીકા બનાવી, ગ્રાહકો સુધી પહોંચાડે છે.'
+                : 'For 30 years, SHARMILA COTTON WEST has bought raw cotton directly '
+                    + "from Gujarat's farmers and turned it into premium mattresses and "
+                    + 'cushions — no shortcuts, no synthetic fillers.'}
+            </p>
+            <p>
+              {lang === 'gu'
+                ? 'GIDC, મોતીપુરા, હિંમતનગર ખાતે આવેલ અમારું ઉત્પાદન કેન્દ્ર '
+                    + 'ઉત્તર ગુજરાત અને સૌરાષ્ટ્ર આખામાં ડિલિવર કરે છે.'
+                : 'Our unit at GIDC, Motipura, Himatnagar delivers across North Gujarat '
+                    + 'and Saurashtra.'}
+            </p>
+            <Link to="/about" className="btn btn-primary" style={{ marginTop: 28 }}>
+              {lang === 'gu' ? 'વધુ જાણો' : 'Learn More'} <Icon name="arrow" size={16} />
             </Link>
           </Reveal>
         </div>
       </section>
 
-      {/* ── WHY US — 4 cards ─────────────────────────────────────────────── */}
-      <section className="home-why">
+      {/* ══════════════════════════════════════════════════════════
+          WHY US — icon cards
+      ══════════════════════════════════════════════════════════ */}
+      <section className="lp-why">
         <div className="wrap">
-          <Reveal className="section-head center">
-            <span className="eyebrow">{t('whyEyebrow')}</span>
-            <h2>{t('whyTitle')}</h2>
+          <Reveal className="lp-section-head center">
+            <span className="eyebrow">{lang === 'gu' ? 'શા માટે અમે?' : 'Why Choose Us'}</span>
+            <h2>{lang === 'gu' ? 'ગ્રાહકો અમારા ઉપર ભરોસો કરે છે' : 'Trusted by Thousands'}</h2>
           </Reveal>
-          <div className="home-why__grid">
-            {FEATURES.map(([icon, tk, dk], i) => (
-              <Reveal key={tk} className="home-why__card" delay={i * 90}>
-                <div className="home-why__icon">
-                  <Icon name={icon} size={28} />
+          <div className="lp-why__grid">
+            {WHY_US.map(({ icon, title, titleGu, desc }, i) => (
+              <Reveal key={title} className="lp-why__card" delay={i * 90}>
+                <div className="lp-why__icon">
+                  <Icon name={icon} size={26} />
                 </div>
-                <h3>{t(tk)}</h3>
-                <p>{t(dk)}</p>
+                <h3>{lang === 'gu' ? titleGu : title}</h3>
+                <p>{desc}</p>
               </Reveal>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── MEMORIES TEASER ───────────────────────────────────────────────── */}
-      <section className="home-memories">
-        <div className="wrap home-memories__inner">
-          <Reveal className="home-memories__text">
-            <span className="eyebrow">{t('memories')}</span>
-            <h2>{t('journey')}</h2>
-            <p>{t('journeyText')}</p>
+      {/* ══════════════════════════════════════════════════════════
+          MEMORIES — photo strip with mini 3D
+      ══════════════════════════════════════════════════════════ */}
+      <section className="lp-memories">
+        <div className="lp-memories__inner wrap">
+          <Reveal className="lp-memories__copy">
+            <span className="eyebrow">{lang === 'gu' ? 'યાદો' : 'Memories'}</span>
+            <h2>{lang === 'gu' ? 'આ છે અમારી સફર' : 'Our Journey'}</h2>
+            <p>
+              {lang === 'gu'
+                ? '30 વર્ષ'
+                    + 'ના અનુભવ, ઉત્સવો અને ગ્રાહક-સ્નેહ'
+                : 'Three decades of work, celebrations and community.'}
+            </p>
             <Link to="/memories" className="btn btn-primary" style={{ marginTop: 24 }}>
-              {t('seeMemories')} <Icon name="arrow" size={18} />
+              {lang === 'gu' ? 'ગેલેરી જુઓ' : 'View Gallery'} <Icon name="arrow" size={16} />
             </Link>
           </Reveal>
-          <Reveal className="home-memories__photos" delay={120}>
+
+          <div className="lp-memories__photos">
             {[0, 1, 2].map(i =>
               mem[i] ? (
-                <div key={i} className="home-memories__photo">
-                  <img src={mem[i].image_url} alt={mem[i].title || t('memoryPhoto')} loading="lazy" />
-                </div>
+                <Reveal key={i} delay={i * 90} className="lp-memories__photo">
+                  <img src={mem[i].image_url} alt={mem[i].title || 'Memory'} loading="lazy" />
+                </Reveal>
               ) : (
-                <div key={i} className="home-memories__photo home-memories__photo--empty">
-                  <CottonMark size={i === 0 ? 70 : 48} />
-                </div>
-              )
+                <Reveal key={i} delay={i * 90} className="lp-memories__photo lp-memories__photo--empty">
+                  <CottonMark size={i === 0 ? 56 : 40} />
+                </Reveal>
+              ),
             )}
-          </Reveal>
+          </div>
         </div>
       </section>
 
-      {/* ── CONTACT STRIP ─────────────────────────────────────────────────── */}
-      <section className="home-contact-strip">
-        <div className="wrap home-contact-strip__inner">
+      {/* ══════════════════════════════════════════════════════════
+          CONTACT CTA — full-width with floating 3D
+      ══════════════════════════════════════════════════════════ */}
+      <section className="lp-cta">
+        <div className="lp-cta__3d" aria-hidden="true">
+          <MiniScene style={{ height: '100%' }}>
+            <Float speed={1} floatIntensity={0.5}>
+              <FloatingMattress position={[0, 0, 0]} seed={9} />
+            </Float>
+          </MiniScene>
+        </div>
+        <div className="lp-cta__content wrap">
           <Reveal>
-            <h2>{t('talkTitle')}</h2>
-            <p>{phone ? t('talkCall') : t('talkNoCall')}</p>
-          </Reveal>
-          <Reveal className="home-contact-strip__ctas" delay={100}>
-            {tel && (
-              <a href={tel} className="btn btn-light">
-                <Icon name="phone" size={18} /> {phone}
-              </a>
-            )}
-            {phone && (
-              <a href={`https://wa.me/91${phone.replace(/\D/g, '')}`} className="btn btn-light" target="_blank" rel="noopener noreferrer">
-                <Icon name="whatsapp" size={18} /> WhatsApp
-              </a>
-            )}
-            <Link to="/contact" className="btn btn-gold">
-              {t('sendEnquiry')}
-            </Link>
+            <h2>
+              {lang === 'gu'
+                ? 'ઓર્ડર અથવા પૂછપરછ'
+                : 'Ready to Order?'}
+            </h2>
+            <p>
+              {lang === 'gu'
+                ? 'ફોન, WhatsApp અથવા ઈ-મેઈલ — અમે ૨૪ કલાક ઉપલબ્ધ'
+                : 'Call, WhatsApp or email — we respond within the hour.'}
+            </p>
+            <div className="lp-cta__btns">
+              {tel && (
+                <a href={tel} className="btn btn-gold">
+                  <Icon name="phone" size={16} /> {phone}
+                </a>
+              )}
+              {phone && (
+                <a
+                  href={`https://wa.me/91${phone.replace(/\D/g, '')}`}
+                  className="btn btn-glass"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Icon name="whatsapp" size={16} /> WhatsApp
+                </a>
+              )}
+              <Link to="/contact" className="btn btn-primary">
+                {lang === 'gu' ? 'સ્વરૂપ ભરો' : 'Send Enquiry'}
+              </Link>
+            </div>
           </Reveal>
         </div>
       </section>
