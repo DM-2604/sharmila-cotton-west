@@ -200,9 +200,19 @@
 /* Content sits on top */
 .lp-hero__content {
   position: relative; z-index: 2;
-  display: flex; flex-direction: column;
-  padding-top: 80px; padding-bottom: 48px;
-  max-width: 560px;
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding-top: 80px; padding-bottom: 56px;
+  /* Takes full wrap width; gradient hides 3D on right so text is readable */
+  width: 100%;
+}
+
+/* Inner text block — left half only so 3D shows on right */
+.lp-hero__eyebrow,
+.lp-hero__h1,
+.lp-hero__sub,
+.lp-hero__ctas,
+.lp-hero__loc {
+  max-width: 580px;
 }
 
 /* Location pill */
@@ -253,7 +263,12 @@
 
 @media (max-width: 700px) {
   .lp-hero__gradient { background: rgba(14,30,26,.78); }
-  .lp-hero__content  { max-width: 100%; }
+  .lp-hero__content  { padding-bottom: 72px; }
+  .lp-hero__eyebrow,
+  .lp-hero__h1,
+  .lp-hero__sub,
+  .lp-hero__ctas,
+  .lp-hero__loc { max-width: 100%; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
