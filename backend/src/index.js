@@ -112,10 +112,17 @@ add('POST', '/api/public/inquiry', false, async (env, { req }) => {
   return json({ ok: true }, 201);
 });
 add('GET', '/api/files/:key', false, async (env, { params }) => {
-  if (!env.IMAGES) throw new HttpError(404, 'Image storage not configured');
-  const obj = await env.IMAGES.get(decodeURIComponent(params.key));
-  if (!obj) throw new HttpError(404, 'Not found');
-  return new Response(obj.body, { headers: { 'Content-Type': obj.httpMetadata?.contentType || 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable' } });
+  const key = decodeURIComponent(params.key);
+  const cache = { 'Cache-Control': 'public, max-age=31536000, immutable' };
+  if (env.IMAGES) {                       // R2 (if enabled)
+    const obj = await env.IMAGES.get(key);
+    if (obj) return new Response(obj.body, { headers: { 'Content-Type': obj.httpMetadata?.contentType || 'image/jpeg', ...cache } });
+  }
+  if (env.IMAGES_KV) {                    // Workers KV (free, no card needed)
+    const { value, metadata } = await env.IMAGES_KV.getWithMetadata(key, 'arrayBuffer');
+    if (value) return new Response(value, { headers: { 'Content-Type': metadata?.contentType || 'image/jpeg', ...cache } });
+  }
+  throw new HttpError(404, 'Image not found');
 });
 
 // ---------- AUTH ----------
@@ -207,15 +214,16 @@ add('PUT', '/api/settings', true, async (env, { req, user }) => {
 
 // ---------- UPLOADS (R2) ----------
 add('POST', '/api/uploads', true, async (env, { req, url }) => {
-  if (!env.IMAGES) throw new HttpError(501, 'Image storage (R2) is not configured. Paste an image URL instead.');
+  if (!env.IMAGES && !env.IMAGES_KV) throw new HttpError(501, 'Image storage is not configured. Paste an image URL instead.');
   const form = await req.formData();
   const file = form.get('file');
   if (!file || typeof file === 'string') throw new HttpError(400, 'file is required');
   if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)) throw new HttpError(400, 'Only JPG, PNG, WEBP, GIF or AVIF images');
   if (file.size > 8 * 1024 * 1024) throw new HttpError(400, 'Image must be under 8 MB');
   const ext = file.type.split('/')[1].replace('jpeg', 'jpg');
-  const key = `${form.get('folder') === 'memory' ? 'memories' : 'products'}/${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-  await env.IMAGES.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+  const key = `${form.get('folder') === 'memory' ? 'memories' : 'products'}-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  if (env.IMAGES) await env.IMAGES.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+  else await env.IMAGES_KV.put(key, await file.arrayBuffer(), { metadata: { contentType: file.type } });
   return json({ key, url: `${url.origin}/api/files/${encodeURIComponent(key)}` }, 201);
 });
 

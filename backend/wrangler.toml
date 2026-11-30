@@ -16,6 +16,13 @@ database_id = "40537971-ed60-4ea0-b6b9-48d067c8e518"
 migrations_dir = "migrations"
 
 # Optional: product & gallery images (R2 free tier = 10 GB). Remove this block if R2 is not enabled.
+# Product & gallery photos — Workers KV (free plan, no card needed; 1 GB, 25 MB per file).
+# Live: run `npx wrangler kv namespace create scw-images` and paste the id it prints below.
+[[kv_namespaces]]
+binding = "IMAGES_KV"
+id = "REPLACE_WITH_ID_FROM_wrangler_kv_namespace_create"
+
+# Alternative: R2 (needs R2 enabled in the dashboard). If both are set, R2 is used.
 # [[r2_buckets]]
 # binding = "IMAGES"
 # bucket_name = "scw-images"
