@@ -76,11 +76,14 @@ async function fillPartyFromMaster(env, b) {
   if (!b.party_id) return b;
   const p = await env.DB.prepare('SELECT * FROM parties WHERE id = ?').bind(b.party_id).first();
   if (!p) throw new HttpError(400, 'Party not found');
+  // A field sent by the form (even blank) wins; only fields not sent at all come from the customer master.
+  const pick = (k, m) => (b[k] !== undefined ? b[k] : p[m]);
   return {
     ...b,
-    party_name: b.party_name || p.name, party_name_gu: b.party_name_gu || p.name_gu, party_gstin: b.party_gstin ?? p.gstin, party_address: b.party_address ?? p.address,
-    party_city: b.party_city ?? p.city, party_state: b.party_state ?? p.state, party_state_code: b.party_state_code ?? p.state_code,
-    party_pincode: b.party_pincode ?? p.pincode, party_phone: b.party_phone ?? p.phone,
+    party_name: b.party_name || p.name, party_name_gu: b.party_name_gu || p.name_gu,
+    party_gstin: pick('party_gstin', 'gstin'), party_address: pick('party_address', 'address'), party_city: pick('party_city', 'city'),
+    party_state: pick('party_state', 'state'), party_state_code: pick('party_state_code', 'state_code'),
+    party_pincode: pick('party_pincode', 'pincode'), party_phone: pick('party_phone', 'phone'),
   };
 }
 
@@ -121,17 +124,17 @@ export async function getBill(env, id) {
 
 export async function createBill(env, req, user) {
   const input = await body(req);
+  // Idempotent "Send to Website" from the mobile app: same client_ref returns the existing bill.
+  if (input.client_ref) {
+    const existing = await env.DB.prepare('SELECT id FROM bills WHERE client_ref = ?').bind(input.client_ref).first();
+    if (existing) return json({ ...(await getBill(env, existing.id)), duplicate: true });
+  }
   input.items = await enrichItems(env, input.items);
   let b = await fillPartyFromMaster(env, pickBill(input));
   b.bill_date = b.bill_date || istToday();
   await ensureBilingual(env, b, 'party_name', 'party_name_gu', 'name');
   required(b, ['party_name']);
 
-  // Idempotent "Send to Website" from the mobile app: same client_ref returns the existing bill.
-  if (input.client_ref) {
-    const existing = await env.DB.prepare('SELECT id FROM bills WHERE client_ref = ?').bind(input.client_ref).first();
-    if (existing) return json({ ...(await getBill(env, existing.id)), duplicate: true });
-  }
 
   const settings = await getSettings(env);
   const calc = calculate({ ...input, ...b }, settings.state_code);

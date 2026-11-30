@@ -1,5 +1,5 @@
 // Renders a bill in the approved design (design/bill-template.html). A4, print-ready.
-import { money, qty, date, signed, ewb, isReal, r2 } from '../lib/format.js';
+import { money, qty, date, signed, ewb, isReal, r2, prettyPhone } from '../lib/format.js';
 import { rupeesInWords } from '../lib/numberToWords.js';
 import { hsnSummary } from '../lib/taxSummary.js';
 import { stateLabel, modeName } from '../lib/states.js';
@@ -15,11 +15,6 @@ const Logo = () => (
   </svg>
 );
 
-/** "9726466743" -> "+91 97264 66743" */
-export function prettyPhone(v) {
-  const d = String(v || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
-  return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : v;
-}
 const unitOf = items => { const u = [...new Set(items.map(i => i.unit))]; return u.length === 1 ? u[0] : ''; };
 const PAY = { paid: 'Paid', partial: 'Partly paid', unpaid: 'Unpaid' };
 

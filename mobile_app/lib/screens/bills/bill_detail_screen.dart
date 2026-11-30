@@ -64,12 +64,15 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   }
 
   Future<void> _cancel() async {
-    if (!await confirm(context, 'Cancel bill?', 'Bill ${_bill!.billNo} will be marked as cancelled. This cannot be undone from the app.',
+    final hasEwb = _bill!.ewayStatus == 'generated';
+    if (!await confirm(context, 'Cancel bill?',
+        'Bill ${_bill!.billNo} will be marked as cancelled. This cannot be undone from the app.'
+        '${hasEwb ? '\n\nThis bill has e-way bill ${_bill!.ewayBillNo}. Cancel it on ewaybillgst.gov.in as well (within 24 hours of generation).' : ''}',
         ok: 'Cancel bill', destructive: true)) {
       return;
     }
     if (!mounted) return;
-    final b = await runBusy(context, () => _bills.cancel(_bill!.id), success: 'Bill cancelled');
+    final b = await runBusy(context, () => _bills.cancel(_bill!.id, ewbCancelled: hasEwb), success: 'Bill cancelled');
     if (b != null) setState(() => _bill = b);
   }
 

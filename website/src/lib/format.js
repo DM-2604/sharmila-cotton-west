@@ -33,3 +33,8 @@ export const ewb = s => (s ? String(s).replace(/(\d{4})(?=\d)/g, '$1 ') : '');
 /** Values like "[Phone – to be added]" are placeholders: hide them on the public site. */
 export const isReal = v => !!v && !/^\s*\[.*\]\s*$/.test(String(v));
 export const titleCase = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+/** "9726466743" -> "+91 97264 66743" */
+export function prettyPhone(v) {
+  const d = String(v || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+  return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : v;
+}

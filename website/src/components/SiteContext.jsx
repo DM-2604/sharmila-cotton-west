@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { getSite } from '../lib/api.js';
-import { isReal } from '../lib/format.js';
+import { isReal, prettyPhone } from '../lib/format.js';
 
 const Ctx = createContext({ site: {}, loaded: false });
 
@@ -30,7 +30,7 @@ export function useSite() {
   return {
     site, loaded, error, name,
     tagline: isReal(site.tagline) ? site.tagline : '',
-    phone: phoneDigits ? site.phone : '',
+    phone: phoneDigits ? prettyPhone(site.phone) : '',
     tel: phoneDigits ? `tel:+${phoneDigits}` : '',
     whatsapp: waDigits ? `https://wa.me/${waDigits}` : '',
     email: isReal(site.email) ? site.email : '',

@@ -47,7 +47,9 @@ class BillsService {
   Future<Bill> setPayment(int id, String status) async =>
       Bill.fromJson(Map<String, dynamic>.from(await api.patch('/api/bills/$id/payment', {'payment_status': status}) as Map));
 
-  Future<Bill> cancel(int id) async => Bill.fromJson(Map<String, dynamic>.from(await api.post('/api/bills/$id/cancel') as Map));
+  /// [ewbCancelled]: the user confirmed the e-way bill was (or will be) cancelled on the portal.
+  Future<Bill> cancel(int id, {bool ewbCancelled = false}) async =>
+      Bill.fromJson(Map<String, dynamic>.from(await api.post('/api/bills/$id/cancel', {'ewb_cancelled': ewbCancelled}) as Map));
 
   Future<void> delete(int id) => api.delete('/api/bills/$id');
 

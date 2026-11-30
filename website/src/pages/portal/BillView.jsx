@@ -36,7 +36,7 @@ export default function BillView() {
     try { await fn(); } catch (e) { toast(e.message, true); } finally { setBusy(''); }
   }
   const setPayment = s => run('pay', async () => { setData(await api(`/api/bills/${id}/payment`, { method: 'PATCH', body: { payment_status: s } })); toast('Payment status updated'); });
-  const cancel = () => run('cancel', async () => { setData(await api(`/api/bills/${id}/cancel`, { method: 'POST' })); setConfirmCancel(false); toast('Bill cancelled'); });
+  const cancel = () => run('cancel', async () => { setData(await api(`/api/bills/${id}/cancel`, { method: 'POST', body: { ewb_cancelled: bill.eway_status === 'generated' } })); setConfirmCancel(false); toast('Bill cancelled'); });
   const remove = () => run('del', async () => { if (!window.confirm('Delete this draft permanently?')) return; await api(`/api/bills/${id}`, { method: 'DELETE' }); toast('Draft deleted'); nav('/portal/bills'); });
 
   const createEwb = () => run('ewb', async () => {

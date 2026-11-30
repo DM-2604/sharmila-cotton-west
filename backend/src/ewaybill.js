@@ -152,6 +152,8 @@ export async function generateEwayBill(env, id) {
 export async function saveEwayBill(env, req, id) {
   const b = await body(req);
   if (!/^\d{12}$/.test(String(b.eway_bill_no || ''))) throw new HttpError(400, 'E-way bill number must be 12 digits');
+  const bill = await getBill(env, id);
+  if (bill.status === 'cancelled') throw new HttpError(409, 'Bill is cancelled; cannot attach an e-way bill');
   await env.DB.prepare(`UPDATE bills SET eway_bill_no=?, eway_bill_date=?, eway_valid_upto=?, eway_status='generated',
     updated_at=datetime('now') WHERE id=?`).bind(b.eway_bill_no, b.eway_bill_date || null, b.eway_valid_upto || null, id).run();
   return json(await getBill(env, id));

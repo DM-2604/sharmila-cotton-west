@@ -180,6 +180,7 @@ add('POST', '/api/users', true, async (env, { req, user }) => {
 add('PUT', '/api/users/:id', true, async (env, { req, user, params }) => {
   adminOnly(user);
   const b = await body(req);
+  if (Number(params.id) === user.id && (b.active === false || b.active === 0 || b.role === 'staff')) throw new HttpError(400, 'You cannot disable or demote your own account');
   const sets = [], args = [];
   if (b.name) { sets.push('name = ?'); args.push(b.name); }
   if (b.role) { sets.push('role = ?'); args.push(b.role === 'admin' ? 'admin' : 'staff'); }
@@ -242,7 +243,14 @@ add('PATCH', '/api/bills/:id/payment', true, async (env, { req, params }) => {
   await env.DB.prepare("UPDATE bills SET payment_status = ?, updated_at = datetime('now') WHERE id = ?").bind(b.payment_status, params.id).run();
   return json(await getBill(env, params.id));
 });
-add('POST', '/api/bills/:id/cancel', true, async (env, { params }) => {
+// Cancelling a bill that has a live e-way bill needs { "ewb_cancelled": true }: the EWB must be cancelled on the portal too.
+add('POST', '/api/bills/:id/cancel', true, async (env, { req, params }) => {
+  const bill = await getBill(env, params.id);
+  const b = await req.json().catch(() => ({}));
+  if (bill.eway_status === 'generated' && !b.ewb_cancelled) {
+    throw new HttpError(409, `E-way bill ${bill.eway_bill_no} is active. Cancel it on ewaybillgst.gov.in first (within 24 hours of generation), then confirm.`);
+  }
+  if (bill.eway_status === 'generated') await env.DB.prepare("UPDATE bills SET eway_status = 'cancelled' WHERE id = ?").bind(params.id).run();
   await env.DB.prepare("UPDATE bills SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?").bind(params.id).run();
   return json(await getBill(env, params.id));
 });
