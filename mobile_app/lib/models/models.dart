@@ -20,6 +20,9 @@ int? asIntOrNull(dynamic v) => v == null ? null : asInt(v);
 
 String asStr(dynamic v) => v == null ? '' : v.toString();
 
+/// D1 returns 0/1, drafts store true/false.
+bool asBool(dynamic v) => v is bool ? v : (v is num ? v != 0 : (v?.toString() == 'true' || v?.toString() == '1'));
+
 String? nullIfEmpty(String? s) => clean(s).isEmpty ? null : clean(s);
 
 class User {
@@ -208,7 +211,6 @@ class BillItem {
   final String description;
   final String descriptionGu;
   final String hsn;
-  final double bags;
   final double qty;
   final String unit;
   final double rate;
@@ -220,7 +222,6 @@ class BillItem {
     required this.description,
     this.descriptionGu = '',
     this.hsn = '',
-    this.bags = 0,
     required this.qty,
     this.unit = 'KGS',
     required this.rate,
@@ -233,7 +234,6 @@ class BillItem {
         description: asStr(j['description']),
         descriptionGu: asStr(j['description_gu']),
         hsn: asStr(j['hsn']),
-        bags: asDouble(j['bags']),
         qty: asDouble(j['qty']),
         unit: asStr(j['unit']).isEmpty ? 'KGS' : asStr(j['unit']),
         rate: asDouble(j['rate']),
@@ -248,7 +248,6 @@ class BillItem {
         'description': clean(description),
         'description_gu': clean(descriptionGu),
         'hsn': hsn,
-        'bags': bags,
         'qty': qty,
         'unit': unit,
         'rate': rate,
@@ -302,6 +301,9 @@ class Bill {
   double get sgst => d('sgst');
   double get igst => d('igst');
   double get tax => cgst + sgst + igst;
+
+  /// CGST/SGST/IGST were typed by staff instead of calculated.
+  bool get taxManual => asBool(raw['tax_manual']);
   bool get hasTax => tax > 0;
   double get roundOff => d('round_off');
   double get total => d('total');

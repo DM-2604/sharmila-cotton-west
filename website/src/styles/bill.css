@@ -1,72 +1,74 @@
-/* Bill print layout — reproduces design/bill-template.html, scoped under .inv-page */
-.inv-page{--line:#E3DCCB;width:210mm;min-height:297mm;padding:0;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#fff;color:#1B1F27;
-  font-family:Inter,'Noto Sans Gujarati',Arial,sans-serif;font-size:9.5pt;line-height:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-align:left}
+/* Bill print layout — reproduces design/bill-template.html (theme "Cloud & Sage"), scoped under .inv-page */
+.inv-page{--line:#DDE6E1;--b-sage:#3F7D6B;--b-sage-600:#356B5C;--b-mist:#E6EEEA;--b-forest:#1E3D34;--b-sand:#D9A85B;--b-sand-100:#F6EBD6;--b-cloud:#F4F7F5;--b-ink:#0F1B17;--b-muted:#5E6F69;--b-leaf:#2F8F5B;
+  width:210mm;min-height:297mm;padding:0;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#fff;color:var(--b-ink);
+  font-family:'Plus Jakarta Sans','Noto Sans Gujarati',Arial,sans-serif;font-size:9.3pt;line-height:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-align:left}
 .inv-page *{box-sizing:border-box;margin:0;padding:0}
 .inv-page .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-.inv-page .wm{position:absolute;top:118mm;left:0;right:0;text-align:center;font:700 92pt 'Playfair Display',serif;color:rgba(200,150,62,.08);transform:rotate(-22deg);pointer-events:none;z-index:0}
-.inv-page .wm.cancel{color:rgba(181,72,95,.12)}
-.inv-page header{background:var(--indigo);color:#fff;padding:7.5mm 12mm 6mm;display:flex;justify-content:space-between;gap:10mm;position:relative}
-.inv-page header::after{content:"";position:absolute;left:0;right:0;bottom:-2.2mm;height:2.2mm;background:var(--gold)}
+.inv-page .wm{position:absolute;top:118mm;left:0;right:0;text-align:center;font:800 88pt 'Plus Jakarta Sans',sans-serif;letter-spacing:4px;color:rgba(63,125,107,.07);transform:rotate(-22deg);pointer-events:none;z-index:0}
+.inv-page .wm.cancel{color:rgba(192,80,77,.12)}
+.inv-page header{background:var(--b-sage);color:#fff;padding:7.5mm 12mm 6mm;display:flex;justify-content:space-between;gap:10mm;position:relative}
+.inv-page header::after{content:"";position:absolute;left:0;right:0;bottom:-2mm;height:2mm;background:var(--b-sand)}
 .inv-page .brand{display:flex;gap:5mm;align-items:center}
-.inv-page .logo{width:17mm;height:17mm;border-radius:50%;background:var(--cotton);display:grid;place-items:center;flex:none}
-.inv-page .brand h1{font:700 21pt/1.05 'Playfair Display',serif;letter-spacing:.5px;color:#fff}
+.inv-page .logo{width:17mm;height:17mm;border-radius:4.5mm;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 1mm 3mm rgba(15,27,23,.12)}
+.inv-page .brand h1{font:800 20pt/1.05 'Plus Jakarta Sans',sans-serif;letter-spacing:.2px;color:#fff}
 .inv-page .brand .name-gu{font:600 12pt/1.3 'Noto Sans Gujarati',sans-serif;color:#fff;margin-top:1mm}
-.inv-page .party .n-sub{font-size:8.6pt;color:var(--muted);margin-top:.4mm}
-.inv-page [lang=gu]{font-family:'Noto Sans Gujarati',Inter,sans-serif}
-.inv-page .brand .tag{color:#E7C98F;font-size:8.5pt;letter-spacing:2.5px;text-transform:uppercase;margin-top:1.5mm}
-.inv-page .brand .addr{font-size:8.3pt;opacity:.9;margin-top:2mm;line-height:1.45}
+.inv-page .party .n-sub{font-size:8.6pt;color:var(--b-muted);margin-top:.4mm}
+.inv-page [lang=gu]{font-family:'Noto Sans Gujarati','Plus Jakarta Sans',sans-serif}
+.inv-page .brand .tag{color:var(--b-sand-100);font-size:8pt;font-weight:600;letter-spacing:2.2px;text-transform:uppercase;margin-top:1.5mm}
+.inv-page .brand .addr{font-size:8.2pt;opacity:.92;margin-top:2mm;line-height:1.45}
 .inv-page .doc{text-align:right;flex:none}
-.inv-page .doc .t{font:700 15pt 'Playfair Display',serif;letter-spacing:1px}
-.inv-page .doc .copy{display:inline-block;margin-top:2mm;border:1px solid rgba(255,255,255,.5);border-radius:10px;padding:.8mm 3mm;font-size:7.5pt;letter-spacing:1px;text-transform:uppercase}
-.inv-page .doc .gst{margin-top:3mm;font-size:8.5pt;line-height:1.5}
+.inv-page .doc .t{font:800 14.5pt 'Plus Jakarta Sans',sans-serif;letter-spacing:1px}
+.inv-page .doc .copy{display:inline-block;margin-top:2mm;border:1px solid rgba(255,255,255,.55);border-radius:10px;padding:.8mm 3mm;font-size:7.2pt;font-weight:600;letter-spacing:1px;text-transform:uppercase}
+.inv-page .doc .gst{margin-top:3mm;font-size:8.4pt;line-height:1.5}
 .inv-page .body{padding:7mm 12mm 4mm;position:relative;z-index:1;flex:1 0 auto}
 .inv-page .meta{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:3mm;overflow:hidden}
 .inv-page .meta div{padding:2.6mm 3.5mm;border-right:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
 .inv-page .meta div:nth-child(4n){border-right:0}
 .inv-page .meta div:nth-child(-n+4){border-bottom:1px solid var(--line)}
-.inv-page .lbl{display:block;font-size:6.8pt;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:.8mm}
-.inv-page .meta b{font-weight:600;font-size:9.5pt}
-.inv-page .ewb b{color:var(--leaf)}
+.inv-page .lbl{display:block;font-size:6.6pt;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--b-muted);margin-bottom:.8mm}
+.inv-page .meta b{font-weight:700;font-size:9.3pt}
+.inv-page .ewb b{color:var(--b-leaf)}
 .inv-page .parties{display:grid;grid-template-columns:1fr 1fr;gap:5mm;margin-top:4mm}
-.inv-page .party{border:1px solid var(--line);border-radius:3mm;padding:3mm 4mm;background:var(--cotton)}
-.inv-page .party h3{font-family:Inter,Arial,sans-serif;font-size:7pt;letter-spacing:1.5px;text-transform:uppercase;color:var(--seed);margin-bottom:1.5mm;font-weight:700}
-.inv-page .party .n{font-weight:700;font-size:11pt;color:var(--indigo)}
+.inv-page .party{border:1px solid var(--line);border-radius:3mm;padding:3mm 4mm;background:var(--b-cloud)}
+.inv-page .party h3{font-family:'Plus Jakarta Sans',Arial,sans-serif;font-size:6.8pt;letter-spacing:1.5px;text-transform:uppercase;color:var(--b-sage-600);margin-bottom:1.5mm;font-weight:700}
+.inv-page .party .n{font-weight:700;font-size:11pt;color:var(--b-forest)}
 .inv-page .party p{line-height:1.5;margin-top:1mm;white-space:pre-line}
 .inv-page table{width:100%;border-collapse:collapse}
 .inv-page .items{margin-top:4mm}
-.inv-page .items th{background:var(--indigo);color:#fff;font-weight:600;font-size:7.5pt;text-transform:uppercase;letter-spacing:.6px;padding:2.6mm 2.5mm;text-align:left}
+.inv-page .items th{background:var(--b-sage);color:#fff;font-weight:700;font-size:7.3pt;text-transform:uppercase;letter-spacing:.6px;padding:2.6mm 2.5mm;text-align:left}
 .inv-page .items th.num{text-align:right}
 .inv-page .items th:first-child{border-top-left-radius:2mm}.inv-page .items th:last-child{border-top-right-radius:2mm}
 .inv-page .items td{padding:2.3mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
-.inv-page .items tbody tr:nth-child(even) td{background:#FDFBF7}
-.inv-page .items .d small{display:block;color:var(--muted);font-size:7.8pt;margin-top:.5mm}
-.inv-page .items tfoot td{font-weight:700;border-top:1.5px solid var(--indigo);border-bottom:0;padding-top:2.4mm}
+.inv-page .items tbody tr:nth-child(even) td{background:#F8FAF9}
+.inv-page .items .d small{display:block;color:var(--b-muted);font-size:7.8pt;margin-top:.5mm}
+.inv-page .items tfoot td{font-weight:700;border-top:1.5px solid var(--b-sage);border-bottom:0;padding-top:2.4mm}
 .inv-page .lower{display:grid;grid-template-columns:minmax(0,1fr) 72mm;gap:6mm;margin-top:4mm}
 .inv-page .lower>div{min-width:0}
-.inv-page .words{background:var(--linen);border-radius:3mm;padding:3.5mm 4mm}
-.inv-page .words b{font-weight:600;color:var(--indigo)}
-.inv-page .hsn{margin-top:3mm;font-size:8pt;table-layout:fixed}
-.inv-page .hsn th{font-size:6.5pt;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);font-weight:600;text-align:left;padding:1.5mm 1.6mm;border-bottom:1px solid var(--line)}
+.inv-page .words{background:var(--b-mist);border-radius:3mm;padding:3.5mm 4mm}
+.inv-page .words b{font-weight:700;color:var(--b-forest)}
+.inv-page .hsn{margin-top:3mm;font-size:7.9pt;table-layout:fixed}
+.inv-page .hsn th{font-size:6.4pt;text-transform:uppercase;letter-spacing:.4px;color:var(--b-muted);font-weight:700;text-align:left;padding:1.5mm 1.6mm;border-bottom:1px solid var(--line)}
 .inv-page .hsn th.num{text-align:right}
 .inv-page .hsn td{padding:1.6mm 1.6mm;border-bottom:1px solid var(--line)}
 .inv-page .hsn th:first-child,.inv-page .hsn td:first-child{padding-left:0}
-.inv-page .hsn tfoot td{font-weight:600;border-bottom:0}
+.inv-page .hsn th:last-child,.inv-page .hsn td:last-child{padding-right:0}
+.inv-page .hsn tfoot td{font-weight:700;border-bottom:0}
 .inv-page .totals td{padding:1.7mm 0}
-.inv-page .totals td:first-child{color:var(--muted)}
-.inv-page .totals .sep td{border-top:1px solid var(--line);padding-top:2.4mm;color:var(--ink);font-weight:600}
-.inv-page .grand{margin-top:2.5mm;background:var(--gold);color:#fff;border-radius:3mm;padding:3.5mm 4mm;display:flex;justify-content:space-between;align-items:center}
-.inv-page .grand span{font-size:7.5pt;letter-spacing:1.5px;text-transform:uppercase;font-weight:600}
-.inv-page .grand b{font:700 15pt Inter,sans-serif;font-variant-numeric:tabular-nums}
-.inv-page .notes{margin-top:4mm;font-size:8.3pt;line-height:1.5;white-space:pre-line}
+.inv-page .totals td:first-child{color:var(--b-muted)}
+.inv-page .totals .sep td{border-top:1px solid var(--line);padding-top:2.4mm;color:var(--b-ink);font-weight:700}
+.inv-page .grand{margin-top:2.5mm;background:var(--b-sand-100);color:var(--b-forest);border-left:2mm solid var(--b-sand);border-radius:3mm;padding:3.5mm 4mm;display:flex;justify-content:space-between;align-items:center}
+.inv-page .grand span{font-size:7.3pt;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}
+.inv-page .grand b{font:800 15pt 'Plus Jakarta Sans',sans-serif;font-variant-numeric:tabular-nums}
+.inv-page .notes{margin-top:4mm;font-size:8.2pt;line-height:1.5;white-space:pre-line}
 .inv-page .foot{display:grid;grid-template-columns:1fr 1fr 62mm;gap:6mm;margin-top:4.5mm;padding-top:3.5mm;border-top:1px dashed var(--line)}
-.inv-page .foot h4{font-family:Inter,Arial,sans-serif;font-size:7pt;letter-spacing:1.5px;text-transform:uppercase;color:var(--seed);margin-bottom:1.5mm;font-weight:700}
-.inv-page .foot p{line-height:1.55;font-size:8.3pt;white-space:pre-line}
+.inv-page .foot h4{font-family:'Plus Jakarta Sans',Arial,sans-serif;font-size:6.8pt;letter-spacing:1.5px;text-transform:uppercase;color:var(--b-sage-600);margin-bottom:1.5mm;font-weight:700}
+.inv-page .foot p{line-height:1.55;font-size:8.2pt;white-space:pre-line}
 .inv-page .sign{text-align:right;display:flex;flex-direction:column;justify-content:space-between;min-height:22mm}
-.inv-page .sign .for{font-weight:600;color:var(--indigo)}
-.inv-page .sign .line{border-top:1px solid var(--ink);padding-top:1.2mm;font-size:8pt;color:var(--muted)}
-.inv-page .bottom{flex:none;position:relative;z-index:1;height:7mm;background:var(--indigo-deep);color:#C9D3E3;font-size:7.3pt;display:flex;align-items:center;justify-content:space-between;padding:0 12mm}
-.inv-page .ph{color:var(--seed);font-style:italic}
-.inv-page .brand .ph{color:#E7C98F}
+.inv-page .sign .for{font-weight:700;color:var(--b-forest)}
+.inv-page .sign .line{border-top:1px solid var(--b-ink);padding-top:1.2mm;font-size:8pt;color:var(--b-muted)}
+.inv-page .bottom{flex:none;position:relative;z-index:1;height:7mm;background:var(--b-forest);color:#CFE0D8;font-size:7.2pt;display:flex;align-items:center;justify-content:space-between;padding:0 12mm}
+.inv-page .ph{color:var(--b-muted);font-style:italic}
+.inv-page .brand .ph{color:var(--b-sand-100)}
 
 /* Print: only the bill(s), one A4 page each */
 @media print {
@@ -74,8 +76,8 @@
   html, body { background: #fff !important; }
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }
-  .print-area { position: absolute; left: 0; top: 0; width: 210mm; background: none !important; padding: 0 !important; display: block !important; overflow: visible !important; }
-  .print-area .inv-page { box-shadow: none !important; margin: 0 !important; min-height: 297mm; page-break-after: always; break-after: page; }
+  .print-area { position: absolute; left: 0; top: 0; width: 210mm; background: none !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; display: block !important; overflow: visible !important; }
+  .print-area .inv-page { zoom: 1 !important; box-shadow: none !important; margin: 0 !important; min-height: 297mm; page-break-after: always; break-after: page; }
   .print-area .inv-page:last-child { page-break-after: auto; break-after: auto; }
   .no-print { display: none !important; }
 }

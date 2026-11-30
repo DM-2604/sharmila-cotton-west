@@ -15,11 +15,30 @@ class CottonMark extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(color: AppColors.cotton, shape: BoxShape.circle),
+      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: AppColors.shadow),
       alignment: Alignment.center,
       child: mark,
     );
   }
+}
+
+/// Rounded tile with the sage → sand signature gradient and the cotton mark (app logo).
+class LogoTile extends StatelessWidget {
+  final double size;
+  const LogoTile({super.key, this.size = 48});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: AppColors.gradient,
+          borderRadius: BorderRadius.circular(size * 0.3),
+          boxShadow: AppColors.shadow,
+        ),
+        alignment: Alignment.center,
+        child: CottonMark(size: size * 0.72, withDisc: false),
+      );
 }
 
 class _CottonPainter extends CustomPainter {
@@ -28,7 +47,7 @@ class _CottonPainter extends CustomPainter {
     final k = size.width / 64;
     canvas.scale(k);
     final stem = Paint()
-      ..color = AppColors.leaf
+      ..color = AppColors.forest
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -45,7 +64,7 @@ class _CottonPainter extends CustomPainter {
       canvas.drawCircle(Offset(c.$1, c.$2), c.$3, edge);
     }
     final bract = Paint()
-      ..color = AppColors.seed
+      ..color = AppColors.sand
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -60,15 +79,17 @@ class _CottonPainter extends CustomPainter {
 
 class BrandTitle extends StatelessWidget {
   final Color color;
+  final Color taglineColor;
   final double size;
-  const BrandTitle({super.key, this.color = Colors.white, this.size = 26});
+  const BrandTitle({super.key, this.color = AppColors.forest, this.taglineColor = AppColors.sage, this.size = 26});
   @override
   Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
         Text('SHARMILA COTTON WEST',
             textAlign: TextAlign.center,
-            style: TextStyle(fontFamily: AppFonts.heading, fontWeight: FontWeight.w700, fontSize: size, color: color, letterSpacing: 0.5)),
+            style: TextStyle(
+                fontFamily: AppFonts.heading, fontWeight: FontWeight.w800, fontSize: size, color: color, letterSpacing: -0.02 * size)),
         const SizedBox(height: 6),
         Text('PURE COTTON · HONEST TRADE',
-            style: TextStyle(fontSize: size * 0.42, letterSpacing: 2.5, color: AppColors.goldLight, fontWeight: FontWeight.w500)),
+            style: TextStyle(fontSize: size * 0.42, letterSpacing: 2.5, color: taglineColor, fontWeight: FontWeight.w700)),
       ]);
 }

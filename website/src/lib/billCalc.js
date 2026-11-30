@@ -1,5 +1,7 @@
 // Mirrors calculate() in backend/src/bills.js for the live preview.
 // The server stays the source of truth; this never throws.
+// Manual tax: when input.tax_manual is true, the typed cgst/sgst/igst amounts replace the auto values
+// (exactly like the server); the auto values are still returned as auto_cgst/auto_sgst/auto_igst.
 import { r2 } from './format.js';
 
 export function calculateBill(input, companyStateCode) {
@@ -23,14 +25,27 @@ export function calculateBill(input, companyStateCode) {
     tax += (it.amount - discount * share + freight * share) * it.gst_rate / 100;
   }
   tax = r2(tax);
-  const cgst = is_igst ? 0 : r2(tax / 2);
-  const sgst = is_igst ? 0 : r2(tax - cgst);
-  const igst = is_igst ? tax : 0;
+  const auto_cgst = is_igst ? 0 : r2(tax / 2);
+  const auto_sgst = is_igst ? 0 : r2(tax - auto_cgst);
+  const auto_igst = is_igst ? tax : 0;
+
+  const errors = [];
+  const tax_manual = input.tax_manual ? 1 : 0;
+  let cgst = auto_cgst, sgst = auto_sgst, igst = auto_igst;
+  if (tax_manual) {
+    let neg = false;
+    const amt = v => { const n = r2(Number(v) || 0); if (n < 0) neg = true; return Math.max(n, 0); };
+    cgst = amt(input.cgst); sgst = amt(input.sgst); igst = amt(input.igst);
+    if (neg) errors.push('Tax amounts cannot be negative.');
+  }
   const gross = r2(taxable_value + cgst + sgst + igst);
   const total = Math.round(gross);
-  const errors = [];
   if (!items.length) errors.push('Add at least one item with a description and quantity.');
   if (discount > subtotal) errors.push('Discount cannot exceed the subtotal.');
-  return { items, subtotal, discount, freight, taxable_value, is_igst, pos, cgst, sgst, igst,
+  const totalTax = r2(cgst + sgst + igst);
+  return { items, subtotal, discount, freight, taxable_value,
+    is_igst: tax_manual ? (igst > 0 && !cgst && !sgst ? 1 : is_igst) : is_igst, pos,
+    tax_manual, cgst, sgst, igst, tax: totalTax, auto_cgst, auto_sgst, auto_igst, auto_tax: tax,
+    effective_rate: taxable_value > 0 ? r2(totalTax / taxable_value * 100) : 0,
     round_off: r2(total - gross), total, errors };
 }

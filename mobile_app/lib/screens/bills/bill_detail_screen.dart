@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
 import '../../core/gst_states.dart';
+import '../../core/tax.dart';
 import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../services/auth_service.dart';
@@ -65,10 +66,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
   Future<void> _cancel() async {
     final hasEwb = _bill!.ewayStatus == 'generated';
-    if (!await confirm(context, 'Cancel bill?',
-        'Bill ${_bill!.billNo} will be marked as cancelled. This cannot be undone from the app.'
-        '${hasEwb ? '\n\nThis bill has e-way bill ${_bill!.ewayBillNo}. Cancel it on ewaybillgst.gov.in as well (within 24 hours of generation).' : ''}',
-        ok: 'Cancel bill', destructive: true)) {
+    if (!await confirm(
+      context,
+      'Cancel bill?',
+      'Bill ${_bill!.billNo} will be marked as cancelled. This cannot be undone from the app.'
+          '${hasEwb ? '\n\nThis bill has e-way bill ${_bill!.ewayBillNo}. Cancel it on ewaybillgst.gov.in as well (within 24 hours of generation).' : ''}',
+      ok: 'Cancel bill',
+      destructive: true,
+    )) {
       return;
     }
     if (!mounted) return;
@@ -77,7 +82,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, 'Delete draft bill?', 'This removes the draft bill from the website.', ok: 'Delete', destructive: true)) {
+    if (!await confirm(
+      context,
+      'Delete draft bill?',
+      'This removes the draft bill from the website.',
+      ok: 'Delete',
+      destructive: true,
+    )) {
       return;
     }
     if (!mounted) return;
@@ -114,8 +125,11 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         builder: (c) => AlertDialog(
           icon: const Icon(Icons.check_circle, color: AppColors.leaf, size: 40),
           title: const Text('E-way bill generated'),
-          content: SelectableText(Fmt.ewb(r!.ewayBillNo), textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.leaf)),
+          content: SelectableText(
+            Fmt.ewb(r!.ewayBillNo),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.leaf),
+          ),
           actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
         ),
       );
@@ -156,48 +170,64 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       useSafeArea: true,
       builder: (c) => Padding(
         padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(c).viewInsets.bottom),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('E-way bill JSON ready', style: Theme.of(c).textTheme.titleLarge),
-          const SizedBox(height: 6),
-          Text(filename, style: const TextStyle(color: AppColors.muted)),
-          const SizedBox(height: 14),
-          _step('1', 'Share or save the JSON file (Files, Drive, WhatsApp to yourself…).'),
-          _step('2', 'Open ewaybillgst.gov.in → e-Waybill → Generate Bulk, and upload the file.'),
-          _step('3', 'Enter the 12-digit EWB number the portal gives you below.'),
-          const SizedBox(height: 14),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => ShareService.shareFile(file, mime: 'application/json', subject: filename),
-                icon: const Icon(Icons.share_outlined),
-                label: const Text('Share / save JSON'),
-              ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('E-way bill JSON ready', style: Theme.of(c).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Text(filename, style: const TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 14),
+            _step('1', 'Share or save the JSON file (Files, Drive, WhatsApp to yourself…).'),
+            _step('2', 'Open ewaybillgst.gov.in → e-Waybill → Generate Bulk, and upload the file.'),
+            _step('3', 'Enter the 12-digit EWB number the portal gives you below.'),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => ShareService.shareFile(file, mime: 'application/json', subject: filename),
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Share / save JSON'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      _enterEwayNo();
+                    },
+                    icon: const Icon(Icons.pin_outlined),
+                    label: const Text('Enter EWB no.'),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(c);
-                  _enterEwayNo();
-                },
-                icon: const Icon(Icons.pin_outlined),
-                label: const Text('Enter EWB no.'),
-              ),
-            ),
-          ]),
-        ]),
+          ],
+        ),
       ),
     );
   }
 
   Widget _step(String n, String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          CircleAvatar(radius: 11, backgroundColor: AppColors.gold, child: Text(n, style: const TextStyle(color: Colors.white, fontSize: 12))),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text)),
-        ]),
-      );
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 11,
+          backgroundColor: AppColors.sandLight,
+          child: Text(
+            n,
+            style: const TextStyle(color: AppColors.forest, fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text)),
+      ],
+    ),
+  );
 
   Future<void> _enterEwayNo() async {
     final ctrl = TextEditingController();
@@ -210,31 +240,34 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           title: const Text('E-way bill number'),
           content: Form(
             key: formKey,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextFormField(
-                controller: ctrl,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(12)],
-                decoration: const InputDecoration(labelText: '12-digit EWB no.', counterText: ''),
-                maxLength: 12,
-                validator: (v) => RegExp(r'^\d{12}$').hasMatch(v ?? '') ? null : 'Must be exactly 12 digits',
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final d = await showDatePicker(
-                    context: c,
-                    initialDate: DateTime.now().add(const Duration(days: 1)),
-                    firstDate: DateTime.now().subtract(const Duration(days: 30)),
-                    lastDate: DateTime.now().add(const Duration(days: 60)),
-                  );
-                  if (d != null) setD(() => validUpto = d);
-                },
-                icon: const Icon(Icons.event),
-                label: Text(validUpto == null ? 'Valid up to (optional)' : 'Valid up to ${Fmt.dateOf(validUpto!)}'),
-              ),
-            ]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: ctrl,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(12)],
+                  decoration: const InputDecoration(labelText: '12-digit EWB no.', counterText: ''),
+                  maxLength: 12,
+                  validator: (v) => RegExp(r'^\d{12}$').hasMatch(v ?? '') ? null : 'Must be exactly 12 digits',
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: c,
+                      initialDate: DateTime.now().add(const Duration(days: 1)),
+                      firstDate: DateTime.now().subtract(const Duration(days: 30)),
+                      lastDate: DateTime.now().add(const Duration(days: 60)),
+                    );
+                    if (d != null) setD(() => validUpto = d);
+                  },
+                  icon: const Icon(Icons.event),
+                  label: Text(validUpto == null ? 'Valid up to (optional)' : 'Valid up to ${Fmt.dateOf(validUpto!)}'),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
@@ -251,41 +284,55 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (ok != true || !mounted) return;
     final b = await runBusy(
       context,
-      () => _bills.saveEwayNo(_bill!.id, ctrl.text,
-          date: Fmt.isoDate(DateTime.now()), validUpto: validUpto == null ? null : Fmt.isoDate(validUpto!)),
+      () => _bills.saveEwayNo(
+        _bill!.id,
+        ctrl.text,
+        date: Fmt.isoDate(DateTime.now()),
+        validUpto: validUpto == null ? null : Fmt.isoDate(validUpto!),
+      ),
       success: 'E-way bill number saved',
     );
     if (b != null) setState(() => _bill = b);
   }
 
   void _showEwayErrors(List<String> errors) => showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          icon: const Icon(Icons.error_outline, color: AppColors.rose, size: 36),
-          title: const Text('Fix these before the e-way bill'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final e in errors)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('•  ', style: TextStyle(color: AppColors.rose, fontWeight: FontWeight.w700)),
+    context: context,
+    builder: (c) => AlertDialog(
+      icon: const Icon(Icons.error_outline, color: AppColors.rose, size: 36),
+      title: const Text('Fix these before the e-way bill'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final e in errors)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '•  ',
+                    style: TextStyle(color: AppColors.rose, fontWeight: FontWeight.w700),
+                  ),
                   Expanded(child: Text(e)),
-                ]),
+                ],
               ),
-          ]),
-          actions: [
-            if (_bill?.canEdit ?? false)
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(c);
-                  _edit();
-                },
-                child: const Text('Edit bill'),
-              ),
-            FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
-          ],
-        ),
-      );
+            ),
+        ],
+      ),
+      actions: [
+        if (_bill?.canEdit ?? false)
+          TextButton(
+            onPressed: () {
+              Navigator.pop(c);
+              _edit();
+            },
+            child: const Text('Edit bill'),
+          ),
+        FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
+      ],
+    ),
+  );
 
   // ---------- UI ----------
   @override
@@ -338,33 +385,37 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (b.isCancelled) return null;
     return SafeArea(
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-        decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: AppColors.line))),
-        child: Row(children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: _sharePdf,
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: const Text('Share PDF'),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          boxShadow: [BoxShadow(color: Color(0x141E3D34), blurRadius: 20, offset: Offset(0, -4))],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _sharePdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Share PDF'),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: b.ewayGenerated
-                ? FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: AppColors.leaf),
-                    onPressed: _print,
-                    icon: const Icon(Icons.print_outlined),
-                    label: const Text('Print'),
-                  )
-                : FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: AppColors.gold),
-                    onPressed: b.status == 'final' ? _createEway : null,
-                    icon: const Icon(Icons.local_shipping_outlined),
-                    label: const Text('Create E-Way Bill'),
-                  ),
-          ),
-        ]),
+            const SizedBox(width: 10),
+            Expanded(
+              child: b.ewayGenerated
+                  ? FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.leaf),
+                      onPressed: _print,
+                      icon: const Icon(Icons.print_outlined),
+                      label: const Text('Print'),
+                    )
+                  : FilledButton.icon(
+                      onPressed: b.status == 'final' ? _createEway : null,
+                      icon: const Icon(Icons.local_shipping_outlined),
+                      label: const Text('Create E-Way Bill'),
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -375,159 +426,236 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     final rates = b.items.where((e) => e.gstRate > 0).map((e) => e.gstRate).toSet();
     final single = rates.length == 1 ? rates.first : null;
     String withRate(String n, double? r) => r == null ? n : '$n @ ${Fmt.rate(r)}%';
+    // Manual tax: the typed amounts may not follow the item rates, so show each head's effective rate.
+    String head(String n, double amount, double? autoRate) =>
+        b.taxManual ? withRate(n, effectiveGstRate(amount, b.taxableValue)) : withRate(n, autoRate);
 
-    return ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 24), physics: const AlwaysScrollableScrollPhysics(), children: [
-      Panel(
-        color: AppColors.indigo,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text(b.hasTax ? 'TAX INVOICE' : 'INVOICE',
-                  style: const TextStyle(color: AppColors.goldLight, letterSpacing: 2, fontSize: 12, fontWeight: FontWeight.w600)),
-            ),
-            Text(Fmt.date(b.billDate), style: const TextStyle(color: Colors.white70)),
-          ]),
-          const SizedBox(height: 8),
-          Text(b.partyLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text(Fmt.money(b.total), style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            _onDark(StatusBadge.status(b.status)),
-            if (!b.isCancelled) _onDark(StatusBadge.payment(b.paymentStatus)),
-            if (eway != null) _onDark(eway),
-            if (b.source == 'app') _onDark(const StatusBadge('Made in app', AppColors.seed, icon: Icons.phone_android)),
-          ]),
-        ]),
-      ),
-      if (!b.isCancelled) ...[
-        const SizedBox(height: 12),
-        _paymentChips(b),
-      ],
-      if (b.ewayGenerated || b.ewayStatus == 'json_exported') ...[
-        const SectionTitle('E-way bill'),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
         Panel(
-          color: b.ewayGenerated ? const Color(0xFFF0F6EF) : const Color(0xFFFFF6E5),
-          child: b.ewayGenerated
-              ? Column(children: [
-                  InfoRow('EWB no.', Fmt.ewb(b.ewayBillNo), strong: true, color: AppColors.leaf),
-                  if (b.ewayBillDate.isNotEmpty) InfoRow('Date', Fmt.date(b.ewayBillDate)),
-                  if (b.ewayValidUpto.isNotEmpty) InfoRow('Valid up to', Fmt.date(b.ewayValidUpto)),
-                ])
-              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('JSON exported — waiting for the EWB number from the portal.',
-                      style: TextStyle(color: AppColors.seed, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    TextButton.icon(onPressed: _redownloadJson, icon: const Icon(Icons.download), label: const Text('JSON again')),
-                    const Spacer(),
-                    FilledButton.tonalIcon(onPressed: _enterEwayNo, icon: const Icon(Icons.pin_outlined), label: const Text('Enter EWB no.')),
-                  ]),
-                ]),
-        ),
-      ],
-      const SectionTitle('Customer'),
-      Panel(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(b.partyLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.indigo)),
-          const SizedBox(height: 4),
-          if (b.partyAddress.isNotEmpty) Text(b.partyAddress),
-          Text([b.partyCity, stateLabel(b.partyStateCode, b.partyState), b.partyPincode].where((e) => e.isNotEmpty).join(', '),
-              style: const TextStyle(color: AppColors.muted)),
-          if (b.partyGstin.isNotEmpty) Text('GSTIN: ${b.partyGstin}', style: const TextStyle(fontWeight: FontWeight.w600)),
-          if (b.partyPhone.isNotEmpty) Text('Ph: ${b.partyPhone}'),
-          if (b.shipTo.isNotEmpty) ...[
-            const Divider(height: 18),
-            const Text('SHIP TO', style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: AppColors.seed, fontWeight: FontWeight.w700)),
-            Text(b.shipTo),
-            Text([stateLabel(b.shipStateCode), b.shipPincode].where((e) => e.isNotEmpty).join(' – '),
-                style: const TextStyle(color: AppColors.muted)),
-          ],
-        ]),
-      ),
-      const SectionTitle('Items'),
-      Panel(
-        padding: EdgeInsets.zero,
-        child: Column(children: [
-          for (var i = 0; i < b.items.length; i++) ...[
-            if (i > 0) const Divider(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${i + 1}.', style: const TextStyle(color: AppColors.muted)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(b.items[i].label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        if (b.items[i].bags > 0) '${Fmt.qty(b.items[i].bags)} bag${b.items[i].bags == 1 ? '' : 's'}',
-                        '${Fmt.qty(b.items[i].qty)} ${b.items[i].unit} × ${Fmt.money(b.items[i].rate)}',
-                      ].join(' · '),
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+          gradient: b.isCancelled ? null : AppColors.gradient,
+          color: b.isCancelled ? AppColors.muted : null,
+          radius: 20,
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      b.hasTax ? 'TAX INVOICE' : 'INVOICE',
+                      style: const TextStyle(color: Colors.white, letterSpacing: 2, fontSize: 12, fontWeight: FontWeight.w700),
                     ),
-                  ]),
+                  ),
+                  Text(Fmt.date(b.billDate), style: const TextStyle(color: Colors.white70)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                b.partyLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                Fmt.money(b.total),
+                style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.6),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _onDark(StatusBadge.status(b.status)),
+                  if (!b.isCancelled) _onDark(StatusBadge.payment(b.paymentStatus)),
+                  if (eway != null) _onDark(eway),
+                  if (b.taxManual) _onDark(const StatusBadge('Manual tax', AppColors.sand)),
+                  if (b.source == 'app') _onDark(const StatusBadge('Made in app', AppColors.forest, icon: Icons.phone_android)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (!b.isCancelled) ...[const SizedBox(height: 12), _paymentChips(b)],
+        if (b.ewayGenerated || b.ewayStatus == 'json_exported') ...[
+          const SectionTitle('E-way bill'),
+          Panel(
+            color: b.ewayGenerated ? AppColors.mist : AppColors.sandLight,
+            child: b.ewayGenerated
+                ? Column(
+                    children: [
+                      InfoRow('EWB no.', Fmt.ewb(b.ewayBillNo), strong: true, color: AppColors.leaf),
+                      if (b.ewayBillDate.isNotEmpty) InfoRow('Date', Fmt.date(b.ewayBillDate)),
+                      if (b.ewayValidUpto.isNotEmpty) InfoRow('Valid up to', Fmt.date(b.ewayValidUpto)),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'JSON exported — waiting for the EWB number from the portal.',
+                        style: TextStyle(color: AppColors.forest, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          TextButton.icon(
+                            onPressed: _redownloadJson,
+                            icon: const Icon(Icons.download),
+                            label: const Text('JSON again'),
+                          ),
+                          const Spacer(),
+                          FilledButton.tonalIcon(
+                            onPressed: _enterEwayNo,
+                            icon: const Icon(Icons.pin_outlined),
+                            label: const Text('Enter EWB no.'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+        const SectionTitle('Customer'),
+        Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                b.partyLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+              const SizedBox(height: 4),
+              if (b.partyAddress.isNotEmpty) Text(b.partyAddress),
+              Text(
+                [b.partyCity, stateLabel(b.partyStateCode, b.partyState), b.partyPincode].where((e) => e.isNotEmpty).join(', '),
+                style: const TextStyle(color: AppColors.muted),
+              ),
+              if (b.partyGstin.isNotEmpty) Text('GSTIN: ${b.partyGstin}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (b.partyPhone.isNotEmpty) Text('Ph: ${b.partyPhone}'),
+              if (b.shipTo.isNotEmpty) ...[
+                const Divider(height: 18),
+                const Text(
+                  'SHIP TO',
+                  style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: AppColors.sage, fontWeight: FontWeight.w800),
                 ),
-                Text(Fmt.money(b.items[i].amount), style: const TextStyle(fontWeight: FontWeight.w600)),
-              ]),
-            ),
-          ],
-        ]),
-      ),
-      const SectionTitle('Totals'),
-      Panel(
-        child: Column(children: [
-          InfoRow('Sub total', Fmt.money(b.subtotal)),
-          if (b.discount > 0) InfoRow('Discount', '− ${Fmt.money(b.discount)}'),
-          if (b.freight > 0) InfoRow('Freight', Fmt.money(b.freight)),
-          InfoRow(b.hasTax ? 'Taxable value' : 'Net value', Fmt.money(b.taxableValue), strong: true),
-          if (b.cgst > 0) InfoRow(withRate('CGST', single == null ? null : single / 2), Fmt.money(b.cgst)),
-          if (b.sgst > 0) InfoRow(withRate('SGST', single == null ? null : single / 2), Fmt.money(b.sgst)),
-          if (b.igst > 0) InfoRow(withRate('IGST', single), Fmt.money(b.igst)),
-          if (b.roundOff != 0) InfoRow('Round off', Fmt.signed(b.roundOff)),
-          const Divider(height: 18),
-          InfoRow('Grand total', Fmt.money(b.total), strong: true, color: AppColors.indigo),
-        ]),
-      ),
-      const SectionTitle('Transport'),
-      Panel(
-        child: Column(children: [
-          InfoRow('Vehicle no.', b.vehicleNo),
-          InfoRow('Transporter', b.transporterName),
-          if (b.transporterId.isNotEmpty) InfoRow('Transporter ID', b.transporterId),
-          InfoRow('Mode', transportModes[b.transportMode] ?? 'Road'),
-          if (b.distanceKm > 0) InfoRow('Distance', '${b.distanceKm} km'),
-          InfoRow('LR no.', [b.lrNo, Fmt.date(b.lrDate)].where((e) => e.isNotEmpty).join(' · ')),
-          InfoRow('Place of supply', stateLabel(pos)),
-        ]),
-      ),
-      if (b.notes.isNotEmpty) ...[
-        const SectionTitle('Notes'),
-        Panel(child: Text(b.notes)),
+                Text(b.shipTo),
+                Text(
+                  [stateLabel(b.shipStateCode), b.shipPincode].where((e) => e.isNotEmpty).join(' – '),
+                  style: const TextStyle(color: AppColors.muted),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SectionTitle('Items'),
+        Panel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var i = 0; i < b.items.length; i++) ...[
+                if (i > 0) const Divider(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CircleAvatar(
+                        radius: 12,
+                        backgroundColor: AppColors.mist,
+                        child: Text(
+                          '${i + 1}',
+                          style: const TextStyle(color: AppColors.sage, fontSize: 11.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              b.items[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${Fmt.qty(b.items[i].qty)} ${b.items[i].unit} × ${Fmt.money(b.items[i].rate)}',
+                              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(Fmt.money(b.items[i].amount), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        SectionTitle('Totals', trailing: b.taxManual && b.hasTax ? const Pill('Manual GST', icon: Icons.edit_outlined) : null),
+        Panel(
+          child: Column(
+            children: [
+              InfoRow('Sub total', Fmt.money(b.subtotal)),
+              if (b.discount > 0) InfoRow('Discount', '− ${Fmt.money(b.discount)}'),
+              if (b.freight > 0) InfoRow('Freight', Fmt.money(b.freight)),
+              InfoRow(b.hasTax ? 'Taxable value' : 'Net value', Fmt.money(b.taxableValue), strong: true),
+              if (b.cgst > 0) InfoRow(head('CGST', b.cgst, single == null ? null : single / 2), Fmt.money(b.cgst)),
+              if (b.sgst > 0) InfoRow(head('SGST', b.sgst, single == null ? null : single / 2), Fmt.money(b.sgst)),
+              if (b.igst > 0) InfoRow(head('IGST', b.igst, single), Fmt.money(b.igst)),
+              if (b.hasTax) InfoRow('Effective GST', '${Fmt.rate(effectiveGstRate(b.tax, b.taxableValue))}%'),
+              if (b.roundOff != 0) InfoRow('Round off', Fmt.signed(b.roundOff)),
+              const Divider(height: 20),
+              InfoRow('Grand total', Fmt.money(b.total), strong: true, color: AppColors.sage),
+            ],
+          ),
+        ),
+        const SectionTitle('Transport'),
+        Panel(
+          child: Column(
+            children: [
+              InfoRow('Vehicle no.', b.vehicleNo),
+              InfoRow('Transporter', b.transporterName),
+              if (b.transporterId.isNotEmpty) InfoRow('Transporter ID', b.transporterId),
+              InfoRow('Mode', transportModes[b.transportMode] ?? 'Road'),
+              if (b.distanceKm > 0) InfoRow('Distance', '${b.distanceKm} km'),
+              InfoRow('LR no.', [b.lrNo, Fmt.date(b.lrDate)].where((e) => e.isNotEmpty).join(' · ')),
+              InfoRow('Place of supply', stateLabel(pos)),
+            ],
+          ),
+        ),
+        if (b.notes.isNotEmpty) ...[const SectionTitle('Notes'), Panel(child: Text(b.notes))],
       ],
-    ]);
+    );
   }
 
   Widget _onDark(Widget w) => DecoratedBox(
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-        child: w,
-      );
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+    child: w,
+  );
 
-  Widget _paymentChips(Bill b) => Row(children: [
-        const Text('Payment:', style: TextStyle(color: AppColors.muted)),
-        const SizedBox(width: 8),
-        for (final e in const {'unpaid': 'Unpaid', 'partial': 'Part paid', 'paid': 'Paid'}.entries)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              label: Text(e.value),
-              selected: b.paymentStatus == e.key,
-              onSelected: b.paymentStatus == e.key ? null : (_) => _setPayment(e.key),
-            ),
+  Widget _paymentChips(Bill b) => Row(
+    children: [
+      const Text('Payment:', style: TextStyle(color: AppColors.muted)),
+      const SizedBox(width: 8),
+      for (final e in const {'unpaid': 'Unpaid', 'partial': 'Part paid', 'paid': 'Paid'}.entries)
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: ChoiceChip(
+            label: Text(e.value),
+            selected: b.paymentStatus == e.key,
+            onSelected: b.paymentStatus == e.key ? null : (_) => _setPayment(e.key),
           ),
-      ]);
+        ),
+    ],
+  );
 }

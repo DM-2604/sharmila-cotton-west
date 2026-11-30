@@ -8,10 +8,10 @@ import '../styles/bill.css';
 const Ph = ({ v, label }) => (isReal(v) ? v : <span className="ph">{v || `[${label}]`}</span>);
 const Logo = () => (
   <svg width="42" height="42" viewBox="0 0 64 64" aria-hidden="true">
-    <path d="M32 40 L22 56 M32 40 L42 56 M32 40 V58" stroke="#4F7A4A" strokeWidth="3" strokeLinecap="round" fill="none" />
-    <circle cx="22" cy="28" r="11" fill="#fff" stroke="#E3DCCB" /><circle cx="42" cy="28" r="11" fill="#fff" stroke="#E3DCCB" />
-    <circle cx="32" cy="18" r="12" fill="#fff" stroke="#E3DCCB" /><circle cx="32" cy="34" r="10" fill="#fff" stroke="#E3DCCB" />
-    <path d="M18 42 Q32 50 46 42" stroke="#6B4E3D" strokeWidth="3" fill="none" strokeLinecap="round" />
+    <path d="M32 40 L22 56 M32 40 L42 56 M32 40 V58" stroke="#3F7D6B" strokeWidth="3" strokeLinecap="round" fill="none" />
+    <circle cx="22" cy="28" r="11" fill="#fff" stroke="#DDE6E1" /><circle cx="42" cy="28" r="11" fill="#fff" stroke="#DDE6E1" />
+    <circle cx="32" cy="18" r="12" fill="#fff" stroke="#DDE6E1" /><circle cx="32" cy="34" r="10" fill="#fff" stroke="#DDE6E1" />
+    <path d="M18 42 Q32 50 46 42" stroke="#D9A85B" strokeWidth="3" fill="none" strokeLinecap="round" />
   </svg>
 );
 
@@ -39,11 +39,16 @@ export default function BillDocument({ bill, settings: s = {} }) {
   const tax = r2((+bill.cgst || 0) + (+bill.sgst || 0) + (+bill.igst || 0));
   const taxed = tax > 0;
   const sum = taxed ? hsnSummary(bill) : null;
+  const manual = !!Number(bill.tax_manual);
   const rates = [...new Set(items.map(i => Number(i.gst_rate) || 0))];
-  const rateLbl = mul => (rates.length === 1 ? ` @ ${r2(rates[0] * mul)}%` : '');
+  // Rate in the totals label only for auto tax with a single GST rate; manual amounts carry no nominal rate.
+  const rateLbl = mul => (!manual && rates.length === 1 ? ` @ ${r2(rates[0] * mul)}%` : '');
+  const cgst = +bill.cgst || 0, sgst = +bill.sgst || 0, igst = +bill.igst || 0;
+  const taxRows = !taxed ? [] : manual
+    ? [['CGST', cgst], ['SGST', sgst], ['IGST', igst]].filter(([, v]) => v > 0).map(([n, v]) => [n, v])
+    : +bill.is_igst ? [[`IGST${rateLbl(1)}`, igst]] : [[`CGST${rateLbl(0.5)}`, cgst], [`SGST${rateLbl(0.5)}`, sgst]];
   const unit = unitOf(items);
   const totalQty = items.reduce((t, i) => t + (+i.qty || 0), 0);
-  const totalBags = items.reduce((t, i) => t + (+i.bags || 0), 0);
   const pos = bill.ship_state_code || bill.party_state_code || s.state_code;
   const company = isReal(s.company_name) ? s.company_name : 'SHARMILA COTTON WEST';
   const companyAddr = [s.address, s.pincode && !String(s.address || '').includes(s.pincode) ? s.pincode : ''].filter(Boolean).join(' – ');
@@ -114,14 +119,13 @@ export default function BillDocument({ bill, settings: s = {} }) {
         <table className="items">
           <thead><tr>
             <th style={{ width: '9mm' }}>#</th><th>Description of Goods</th>
-            <th className="num" style={{ width: '16mm' }}>Bags</th><th className="num" style={{ width: '28mm' }}>Qty</th>
+            <th className="num" style={{ width: '32mm' }}>Qty</th>
             <th className="num" style={{ width: '22mm' }}>Rate (₹)</th><th className="num" style={{ width: '32mm' }}>Amount (₹)</th>
           </tr></thead>
           <tbody>
             {items.map((it, i) => (
               <tr key={it.id || i}>
                 <td>{i + 1}</td><td className="d"><Desc gu={it.description_gu} en={it.description} lang={lang} /></td>
-                <td className="num">{+it.bags ? qty(it.bags).replace(/\.00$/, '') : ''}</td>
                 <td className="num">{qty(it.qty)} {it.unit}</td>
                 <td className="num">{money(it.rate)}</td>
                 <td className="num">{money(it.amount)}</td>
@@ -129,7 +133,7 @@ export default function BillDocument({ bill, settings: s = {} }) {
             ))}
           </tbody>
           <tfoot><tr>
-            <td></td><td>Total</td><td className="num">{totalBags ? qty(totalBags).replace(/\.00$/, '') : ''}</td>
+            <td></td><td>Total</td>
             <td className="num">{unit ? `${qty(totalQty)} ${unit}` : ''}</td><td></td><td className="num">{money(bill.subtotal)}</td>
           </tr></tfoot>
         </table>
@@ -139,20 +143,25 @@ export default function BillDocument({ bill, settings: s = {} }) {
             <div className="words"><span className="lbl">Amount in words</span><b>{rupeesInWords(bill.total)}</b></div>
             {taxed && (
               <table className="hsn">
-                <thead>
-                  {sum.isIgst
-                    ? <tr><th style={{ width: '16%' }}>HSN</th><th className="num">Taxable Value</th><th className="num">IGST Rate</th><th className="num">IGST Amount</th><th className="num">Total Tax</th></tr>
-                    : <tr><th style={{ width: '13%' }}>HSN</th><th className="num" style={{ width: '22%' }}>Taxable Value</th><th className="num" style={{ width: '17%' }}>GST Rate</th><th className="num" style={{ width: '16%' }}>CGST</th><th className="num" style={{ width: '16%' }}>SGST</th><th className="num" style={{ width: '16%' }}>Total Tax</th></tr>}
-                </thead>
+                <thead><tr>
+                  <th style={{ width: '14%' }}>HSN</th><th className="num">Taxable Value</th><th className="num">{sum.manual ? 'Eff. Rate' : sum.isIgst ? 'IGST Rate' : 'GST Rate'}</th>
+                  {sum.showCS && <><th className="num">CGST</th><th className="num">SGST</th></>}
+                  {sum.showI && <th className="num">IGST</th>}
+                  <th className="num">Total Tax</th>
+                </tr></thead>
                 <tbody>
-                  {sum.rows.map(g => sum.isIgst
-                    ? <tr key={g.hsn + g.rate}><td>{g.hsn}</td><td className="num">{money(g.taxable)}</td><td className="num">{g.rate}%</td><td className="num">{money(g.igst)}</td><td className="num">{money(g.tax)}</td></tr>
-                    : <tr key={g.hsn + g.rate}><td>{g.hsn}</td><td className="num">{money(g.taxable)}</td><td className="num">{r2(g.rate / 2)}% + {r2(g.rate / 2)}%</td><td className="num">{money(g.cgst)}</td><td className="num">{money(g.sgst)}</td><td className="num">{money(g.tax)}</td></tr>)}
+                  {sum.rows.map(g => (
+                    <tr key={g.hsn + g.rate}><td>{g.hsn}</td><td className="num">{money(g.taxable)}</td><td className="num">{g.rateLabel}</td>
+                      {sum.showCS && <><td className="num">{money(g.cgst)}</td><td className="num">{money(g.sgst)}</td></>}
+                      {sum.showI && <td className="num">{money(g.igst)}</td>}
+                      <td className="num">{money(g.tax)}</td></tr>
+                  ))}
                 </tbody>
                 {sum.rows.length > 1 && (
-                  <tfoot>{sum.isIgst
-                    ? <tr><td>Total</td><td className="num">{money(sum.totals.taxable)}</td><td></td><td className="num">{money(sum.totals.igst)}</td><td className="num">{money(sum.totals.tax)}</td></tr>
-                    : <tr><td>Total</td><td className="num">{money(sum.totals.taxable)}</td><td></td><td className="num">{money(sum.totals.cgst)}</td><td className="num">{money(sum.totals.sgst)}</td><td className="num">{money(sum.totals.tax)}</td></tr>}</tfoot>
+                  <tfoot><tr><td>Total</td><td className="num">{money(sum.totals.taxable)}</td><td></td>
+                    {sum.showCS && <><td className="num">{money(sum.totals.cgst)}</td><td className="num">{money(sum.totals.sgst)}</td></>}
+                    {sum.showI && <td className="num">{money(sum.totals.igst)}</td>}
+                    <td className="num">{money(sum.totals.tax)}</td></tr></tfoot>
                 )}
               </table>
             )}
@@ -164,9 +173,7 @@ export default function BillDocument({ bill, settings: s = {} }) {
               <tr><td>Discount</td><td className="num">{money(bill.discount)}</td></tr>
               <tr><td>Freight</td><td className="num">{money(bill.freight)}</td></tr>
               <tr className="sep"><td>{taxed ? 'Taxable Value' : 'Net Value'}</td><td className="num">{money(bill.taxable_value)}</td></tr>
-              {taxed && (+bill.is_igst
-                ? <tr><td>IGST{rateLbl(1)}</td><td className="num">{money(bill.igst)}</td></tr>
-                : <><tr><td>CGST{rateLbl(0.5)}</td><td className="num">{money(bill.cgst)}</td></tr><tr><td>SGST{rateLbl(0.5)}</td><td className="num">{money(bill.sgst)}</td></tr></>)}
+              {taxRows.map(([n, v]) => <tr key={n}><td>{n}</td><td className="num">{money(v)}</td></tr>)}
               <tr><td>Round Off</td><td className="num">{signed(+bill.round_off || 0)}</td></tr>
             </tbody></table>
             <div className="grand"><span>Grand Total</span><b>₹ {money(bill.total)}</b></div>

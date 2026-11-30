@@ -158,42 +158,56 @@ class _BillsScreenState extends State<BillsScreen> {
           ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
+          preferredSize: const Size.fromHeight(66),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _search,
-                  onChanged: _onSearch,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: 'Bill no, customer / ગ્રાહક, vehicle, EWB, GSTIN',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _search.text.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              _search.clear();
-                              _onSearch('');
-                            },
-                          ),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(AppRadius.field), boxShadow: AppColors.shadow),
+                    child: TextField(
+                      controller: _search,
+                      onChanged: _onSearch,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Bill no, customer / ગ્રાહક, vehicle, EWB, GSTIN',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close),
+                                onPressed: () {
+                                  _search.clear();
+                                  _onSearch('');
+                                },
+                              ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.field),
+                          borderSide: const BorderSide(color: Colors.white),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Badge(
-                isLabelVisible: active > 0,
-                label: Text('$active'),
-                backgroundColor: AppColors.gold,
-                child: IconButton.filled(
-                  style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.indigo),
-                  onPressed: _openFilters,
-                  icon: const Icon(Icons.tune),
+                const SizedBox(width: 10),
+                Badge(
+                  isLabelVisible: active > 0,
+                  label: Text('$active'),
+                  backgroundColor: AppColors.sand,
+                  child: IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.sage,
+                      foregroundColor: Colors.white,
+                      fixedSize: const Size(50, 50),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.field)),
+                    ),
+                    onPressed: _openFilters,
+                    icon: const Icon(Icons.tune),
+                  ),
                 ),
-              ),
-            ]),
+              ],
+            ),
           ),
         ),
       ),
@@ -203,35 +217,63 @@ class _BillsScreenState extends State<BillsScreen> {
         icon: const Icon(Icons.add),
         label: const Text('New Bill'),
       ),
-      body: Column(children: [
-        _summaryStrip(),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _reload,
-            child: _body(drafts),
+      body: Column(
+        children: [
+          _summaryStrip(),
+          Expanded(
+            child: RefreshIndicator(onRefresh: _reload, child: _body(drafts)),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 
   Widget _summaryStrip() {
-    Widget cell(String label, String value) => Expanded(
-          child: Column(children: [
-            Text(label.toUpperCase(), style: const TextStyle(fontSize: 10, letterSpacing: 1, color: AppColors.muted)),
-            const SizedBox(height: 2),
-            FittedBox(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.indigo))),
-          ]),
-        );
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-      decoration: const BoxDecoration(color: AppColors.linen, border: Border(bottom: BorderSide(color: AppColors.line))),
-      child: Row(children: [
-        cell('Bills', '${_summary.bills}'),
-        cell('Taxable', Fmt.moneyShort(_summary.taxable)),
-        cell('Tax', Fmt.moneyShort(_summary.tax)),
-        cell('Total', Fmt.moneyShort(_summary.total)),
-      ]),
+    Widget cell(String label, String value, {bool strong = false}) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(fontSize: 11.5, color: strong ? Colors.white.withValues(alpha: 0.9) : AppColors.muted)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: strong ? Colors.white : AppColors.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  cell('Bills', '${_summary.bills}'),
+                  cell('Taxable', Fmt.moneyShort(_summary.taxable)),
+                  cell('Tax', Fmt.moneyShort(_summary.tax)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: Panel(
+              gradient: AppColors.gradient,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(children: [cell('Total', Fmt.moneyShort(_summary.total), strong: true)]),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -240,7 +282,10 @@ class _BillsScreenState extends State<BillsScreen> {
     if (_loading && _bills.isEmpty && drafts.isEmpty) return const LoadingView();
     final children = <Widget>[
       if (drafts.isNotEmpty) ...[
-        SectionTitle('Drafts (not yet sent)', trailing: Text('${drafts.length}', style: const TextStyle(color: AppColors.muted))),
+        SectionTitle(
+          'Drafts (not yet sent)',
+          trailing: Text('${drafts.length}', style: const TextStyle(color: AppColors.muted)),
+        ),
         for (final d in drafts) _draftTile(d),
         const SectionTitle('On the website'),
       ],
@@ -255,18 +300,23 @@ class _BillsScreenState extends State<BillsScreen> {
         ),
       for (final b in _bills) _billTile(b),
       if (_loading && _bills.isNotEmpty)
-        const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: CircularProgressIndicator()),
+        ),
       if (!_loading && _page >= _pages && _bills.isNotEmpty)
         const Padding(
           padding: EdgeInsets.all(16),
-          child: Center(child: Text('· end of list ·', style: TextStyle(color: AppColors.muted))),
+          child: Center(
+            child: Text('· end of list ·', style: TextStyle(color: AppColors.muted)),
+          ),
         ),
       const SizedBox(height: 80),
     ];
     return ListView(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       children: children,
     );
   }
@@ -274,74 +324,115 @@ class _BillsScreenState extends State<BillsScreen> {
   Widget _draftTile(LocalDraft d) {
     final items = d.items;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Panel(
-        color: const Color(0xFFFFFBF2),
         onTap: () => _newBill(draft: d),
-        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-        child: Row(children: [
-          const Icon(Icons.edit_note, color: AppColors.gold),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(d.partyName.isEmpty ? '(no customer)' : d.partyName,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(
-                '${Fmt.date(d.billDate)} · ${items.length} item${items.length == 1 ? '' : 's'} · saved ${Fmt.dateOf(d.updatedAt)}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+        padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+        child: Row(
+          children: [
+            const IconTile(Icons.edit_note, color: AppColors.forest, background: AppColors.sandLight),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    d.partyName.isEmpty ? '(no customer)' : d.partyName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    '${Fmt.date(d.billDate)} · ${items.length} item${items.length == 1 ? '' : 's'} · saved ${Fmt.dateOf(d.updatedAt)}',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                ],
               ),
-            ]),
-          ),
-          TextButton.icon(
-            onPressed: () => _sendDraft(d),
-            icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-            label: const Text('Send'),
-          ),
-        ]),
+            ),
+            TextButton.icon(
+              onPressed: () => _sendDraft(d),
+              icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+              label: const Text('Send'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _billTile(Bill b) {
     final eway = StatusBadge.eway(b.ewayStatus);
+    const meta = TextStyle(color: AppColors.muted, fontSize: 12.5);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Panel(
         onTap: () => _open(b),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text(b.partyLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    decoration: b.isCancelled ? TextDecoration.lineThrough : null,
-                  )),
+        padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            IconTile(
+              b.isCancelled ? Icons.block : Icons.receipt_long_outlined,
+              color: b.isCancelled ? AppColors.rose : AppColors.sage,
+              size: 42,
             ),
-            const SizedBox(width: 8),
-            Text(Fmt.money(b.total),
-                style: TextStyle(fontWeight: FontWeight.w700, color: b.isCancelled ? AppColors.muted : AppColors.indigo)),
-          ]),
-          const SizedBox(height: 4),
-          Row(children: [
-            Text(b.billNo, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-            const Text('  ·  ', style: TextStyle(color: AppColors.muted)),
-            Text(Fmt.date(b.billDate), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-            if (b.vehicleNo.isNotEmpty) ...[
-              const Text('  ·  ', style: TextStyle(color: AppColors.muted)),
-              Flexible(child: Text(b.vehicleNo, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12.5))),
-            ],
-          ]),
-          const SizedBox(height: 8),
-          Wrap(spacing: 6, runSpacing: 4, children: [
-            if (b.status != 'final') StatusBadge.status(b.status),
-            if (!b.isCancelled) StatusBadge.payment(b.paymentStatus),
-            ?eway,
-            if (b.source == 'app') const StatusBadge('App', AppColors.seed, icon: Icons.phone_android),
-          ]),
-        ]),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          b.partyLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            decoration: b.isCancelled ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        Fmt.money(b.total),
+                        style: TextStyle(fontWeight: FontWeight.w800, color: b.isCancelled ? AppColors.muted : AppColors.ink),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Text(b.billNo, style: meta),
+                      const Text('  ·  ', style: meta),
+                      Text(Fmt.date(b.billDate), style: meta),
+                      if (b.vehicleNo.isNotEmpty) ...[
+                        const Text('  ·  ', style: meta),
+                        Flexible(
+                          child: Text(b.vehicleNo, overflow: TextOverflow.ellipsis, style: meta),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (b.status != 'final') StatusBadge.status(b.status),
+                      if (!b.isCancelled) StatusBadge.payment(b.paymentStatus),
+                      ?eway,
+                      if (b.taxManual) const StatusBadge('Manual tax', AppColors.sand),
+                      if (b.source == 'app') const StatusBadge('App', AppColors.forest, icon: Icons.phone_android),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

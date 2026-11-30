@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
@@ -71,10 +72,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             if (_loading)
               const SliverFillRemaining(child: LoadingView())
             else if (_error != null && _data == null)
-              SliverFillRemaining(child: ErrorView(error: _error!, onRetry: _load))
+              SliverFillRemaining(
+                child: ErrorView(error: _error!, onRetry: _load),
+              )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                 sliver: SliverList.list(children: _content(_data!, drafts)),
               ),
           ],
@@ -88,210 +91,365 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _header(String name) => Container(
-        padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 16, 20, 20),
-        decoration: const BoxDecoration(
-          color: AppColors.indigo,
-          border: Border(bottom: BorderSide(color: AppColors.gold, width: 4)),
-        ),
-        child: Row(children: [
-          const CottonMark(size: 48),
-          const SizedBox(width: 14),
+  /// "Good morning, Admin" + weekday and DD-MM-YYYY, like the staff panel.
+  Widget _header(String name) {
+    final now = DateTime.now();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 18, 20, 14),
+      child: Row(
+        children: [
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('SHARMILA COTTON WEST',
-                  style: TextStyle(fontFamily: AppFonts.heading, fontWeight: FontWeight.w700, fontSize: 18, color: Colors.white)),
-              const SizedBox(height: 2),
-              Text(name.isEmpty ? 'Welcome' : 'Welcome, $name',
-                  style: const TextStyle(color: AppColors.goldLight, fontSize: 13)),
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? greeting(now) : '${greeting(now)}, $name',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppColors.ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  headerDate(now),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 13.5, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
           ),
-        ]),
-      );
+          const SizedBox(width: 12),
+          const LogoTile(size: 46),
+        ],
+      ),
+    );
+  }
 
   List<Widget> _content(Dashboard d, int drafts) {
     final shell = HomeShell.of(context);
+    final growth = monthGrowth(d);
     return [
-      if (d.pendingEway > 0)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Panel(
-            color: const Color(0xFFFFF6E5),
-            onTap: () => shell?.go(1),
-            child: Row(children: [
-              const Icon(Icons.warning_amber_rounded, color: AppColors.gold),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '${d.pendingEway} bill${d.pendingEway == 1 ? '' : 's'} of ₹50,000 or more without an e-way bill',
-                  style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.seed),
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: AppColors.seed),
-            ]),
-          ),
-        ),
       if (drafts > 0)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Panel(
-            color: AppColors.linen,
+            color: AppColors.sandLight,
             onTap: () => shell?.go(1),
-            child: Row(children: [
-              const Icon(Icons.cloud_upload_outlined, color: AppColors.indigo),
-              const SizedBox(width: 10),
-              Expanded(child: Text('$drafts draft${drafts == 1 ? '' : 's'} on this phone not yet sent to the website')),
-              const Icon(Icons.chevron_right),
-            ]),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                const IconTile(Icons.cloud_upload_outlined, color: AppColors.forest, background: Colors.white, size: 36),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '$drafts draft${drafts == 1 ? '' : 's'} on this phone not yet sent to the website',
+                    style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.forest),
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: AppColors.forest),
+              ],
+            ),
           ),
         ),
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 1.45,
+      Row(
         children: [
-          _stat('Today', Fmt.moneyShort(d.todayTotal), '${d.todayBills} bills', Icons.today, AppColors.indigo),
-          _stat('This month', Fmt.moneyShort(d.monthTotal), '${d.monthBills} bills', Icons.calendar_month, AppColors.leaf),
-          _stat('All time', Fmt.moneyShort(d.allTotal), '${d.allBills} bills', Icons.all_inclusive, AppColors.seed),
-          _stat('Unpaid', Fmt.moneyShort(d.unpaid), 'outstanding', Icons.pending_actions, AppColors.rose),
+          Expanded(
+            child: _stat(
+              "Today's sales",
+              Fmt.moneyShort(d.todayTotal),
+              '${d.todayBills} bill${d.todayBills == 1 ? '' : 's'}',
+              highlight: true,
+              onTap: () => shell?.go(1),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _stat(
+              'This month',
+              Fmt.moneyShort(d.monthTotal),
+              growth == null ? '${d.monthBills} bills' : '${growth >= 0 ? '▲' : '▼'} ${growth.abs().toStringAsFixed(0)}% vs last',
+              subColor: growth == null ? AppColors.muted : (growth >= 0 ? AppColors.sage : AppColors.rose),
+            ),
+          ),
         ],
       ),
-      const SectionTitle('Quick actions'),
-      Row(children: [
-        _quick(Icons.add_circle_outline, 'New Bill', _newBill),
-        _quick(Icons.receipt_long_outlined, 'Bills', () => shell?.go(1)),
-        _quick(Icons.inventory_2_outlined, 'Products', () => shell?.go(2)),
-        _quick(Icons.photo_library_outlined, 'Gallery', () => shell?.go(3)),
-        _quick(Icons.people_outline, 'Customers',
-            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PartiesScreen()))),
-      ]),
-      const SectionTitle('Monthly sales'),
-      Panel(padding: const EdgeInsets.fromLTRB(8, 18, 16, 8), child: SizedBox(height: 200, child: _chart(d))),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: _stat('Unpaid', Fmt.moneyShort(d.unpaid), 'outstanding', subColor: AppColors.rose, onTap: () => shell?.go(1)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _stat(
+              'E-way pending',
+              '${d.pendingEway}',
+              '≥ ₹50,000',
+              subColor: d.pendingEway > 0 ? AppColors.rose : AppColors.sage,
+              onTap: () => shell?.go(1),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      Row(
+        children: [
+          _quick(Icons.add_rounded, 'New Bill', _newBill),
+          _quick(Icons.receipt_long_outlined, 'Bills', () => shell?.go(1)),
+          _quick(Icons.inventory_2_outlined, 'Products', () => shell?.go(2)),
+          _quick(Icons.photo_library_outlined, 'Gallery', () => shell?.go(3)),
+          _quick(
+            Icons.people_outline,
+            'Customers',
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PartiesScreen())),
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      Panel(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Expanded(
+                  child: Text('Monthly sales', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: -0.2)),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      Fmt.moneyShort(d.allTotal),
+                      style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink),
+                    ),
+                    Text('all time · ${d.allBills} bills', style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SizedBox(height: 190, child: _chart(d)),
+          ],
+        ),
+      ),
       if (d.topParties.isNotEmpty) ...[
         const SectionTitle('Top customers'),
         Panel(
-          padding: EdgeInsets.zero,
-          child: Column(children: [
-            for (final p in d.topParties)
-              ListTile(
-                dense: true,
-                title: Text(p.party, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text('${p.bills} bills'),
-                trailing: Text(Fmt.moneyShort(p.total), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.indigo)),
-              ),
-          ]),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            children: [
+              for (var i = 0; i < d.topParties.length; i++) ...[
+                if (i > 0) const Divider(indent: 66, endIndent: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 19,
+                        backgroundColor: i == 0 ? AppColors.sandLight : AppColors.mist,
+                        child: Text(
+                          '${i + 1}',
+                          style: TextStyle(fontWeight: FontWeight.w800, color: i == 0 ? AppColors.forest : AppColors.sage),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              d.topParties[i].party,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            Text('${d.topParties[i].bills} bills', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      Text(Fmt.moneyShort(d.topParties[i].total), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ],
     ];
   }
 
-  Widget _stat(String label, String value, String sub, IconData icon, Color color) => Panel(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-              child: Icon(icon, size: 18, color: color),
+  Widget _stat(
+    String label,
+    String value,
+    String sub, {
+    bool highlight = false,
+    Color subColor = AppColors.muted,
+    VoidCallback? onTap,
+  }) {
+    final fg = highlight ? Colors.white : AppColors.ink;
+    return Panel(
+      gradient: highlight ? AppColors.gradient : null,
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: highlight ? Colors.white.withValues(alpha: 0.9) : AppColors.muted,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
             ),
-            const SizedBox(width: 8),
-            Text(label, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w500)),
-          ]),
-          const Spacer(),
-          FittedBox(
-            child: Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.ink)),
           ),
-          Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-        ]),
-      );
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: fg),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: highlight ? Colors.white.withValues(alpha: 0.9) : subColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _quick(IconData icon, String label, VoidCallback onTap) => Expanded(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.line),
-                ),
-                child: Icon(icon, color: AppColors.indigo),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: AppColors.shadow,
               ),
-              const SizedBox(height: 6),
-              Text(label, style: const TextStyle(fontSize: 11.5), maxLines: 1, overflow: TextOverflow.ellipsis),
-            ]),
-          ),
+              child: Icon(icon, color: AppColors.sage),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.forest),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _chart(Dashboard d) {
     if (d.monthly.isEmpty) {
-      return const Center(child: Text('No sales yet', style: TextStyle(color: AppColors.muted)));
+      return const Center(
+        child: Text('No sales yet', style: TextStyle(color: AppColors.muted)),
+      );
     }
     final maxY = d.monthly.map((m) => m.total).fold<double>(0, (a, b) => a > b ? a : b);
-    return BarChart(BarChartData(
-      maxY: maxY <= 0 ? 1 : maxY * 1.15,
-      gridData: FlGridData(
-        drawVerticalLine: false,
-        getDrawingHorizontalLine: (_) => const FlLine(color: AppColors.line, strokeWidth: 1),
-      ),
-      borderData: FlBorderData(show: false),
-      titlesData: FlTitlesData(
-        topTitles: const AxisTitles(),
-        rightTitles: const AxisTitles(),
-        leftTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            reservedSize: 42,
-            getTitlesWidget: (v, meta) => SideTitleWidget(
-              meta: meta,
-              child: Text(Fmt.compact(v), style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+    final current = currentMonthIndex(d.monthly.map((m) => m.month).toList(), DateTime.now());
+    return BarChart(
+      BarChartData(
+        maxY: maxY <= 0 ? 1 : maxY * 1.08,
+        alignment: BarChartAlignment.spaceAround,
+        gridData: const FlGridData(show: false),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          topTitles: const AxisTitles(),
+          rightTitles: const AxisTitles(),
+          leftTitles: const AxisTitles(),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 24,
+              getTitlesWidget: (v, meta) {
+                final i = v.toInt();
+                if (i < 0 || i >= d.monthly.length) return const SizedBox.shrink();
+                return SideTitleWidget(
+                  meta: meta,
+                  child: Text(
+                    Fmt.monthLabel(d.monthly[i].month).split(' ').first,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: i == current ? AppColors.forest : AppColors.muted,
+                      fontWeight: i == current ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
-        bottomTitles: AxisTitles(
-          sideTitles: SideTitles(
-            showTitles: true,
-            reservedSize: 26,
-            getTitlesWidget: (v, meta) {
-              final i = v.toInt();
-              if (i < 0 || i >= d.monthly.length) return const SizedBox.shrink();
-              return SideTitleWidget(
-                meta: meta,
-                child: Text(Fmt.monthLabel(d.monthly[i].month).split(' ').first,
-                    style: const TextStyle(fontSize: 10, color: AppColors.muted)),
-              );
-            },
-          ),
-        ),
-      ),
-      barTouchData: BarTouchData(
-        touchTooltipData: BarTouchTooltipData(
-          getTooltipColor: (_) => AppColors.indigoDeep,
-          getTooltipItem: (g, gi, rod, ri) => BarTooltipItem(
-            '${Fmt.monthLabel(d.monthly[g.x].month)}\n${Fmt.moneyShort(rod.toY)}',
-            const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ),
-      barGroups: [
-        for (var i = 0; i < d.monthly.length; i++)
-          BarChartGroupData(x: i, barRods: [
-            BarChartRodData(
-              toY: d.monthly[i].total,
-              width: 14,
-              color: i == d.monthly.length - 1 ? AppColors.gold : AppColors.indigo,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+        barTouchData: BarTouchData(
+          touchTooltipData: BarTouchTooltipData(
+            getTooltipColor: (_) => AppColors.forest,
+            tooltipBorderRadius: BorderRadius.circular(10),
+            getTooltipItem: (g, gi, rod, ri) => BarTooltipItem(
+              '${Fmt.monthLabel(d.monthly[g.x].month)}\n${Fmt.moneyShort(rod.toY)}',
+              const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
             ),
-          ]),
-      ],
-    ));
+          ),
+        ),
+        barGroups: [
+          for (var i = 0; i < d.monthly.length; i++)
+            BarChartGroupData(
+              x: i,
+              barRods: [
+                BarChartRodData(
+                  toY: d.monthly[i].total,
+                  width: d.monthly.length > 8 ? 16 : 26,
+                  color: i == current ? null : AppColors.sage.withValues(alpha: 0.38),
+                  gradient: i == current ? AppColors.barGradient : null,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(8), bottom: Radius.circular(3)),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
   }
+}
+
+/// "Good morning" before 12:00, "Good afternoon" before 17:00, then "Good evening".
+String greeting(DateTime now) => now.hour < 12 ? 'Good morning' : (now.hour < 17 ? 'Good afternoon' : 'Good evening');
+
+/// "Monday, 30-11-2026"
+String headerDate(DateTime d) => '${DateFormat('EEEE').format(d)}, ${Fmt.dateOf(d)}';
+
+/// Index of the current month in "YYYY-MM" keys; the last bar when the current month has no sales yet.
+int currentMonthIndex(List<String> months, DateTime now) {
+  final key = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
+  final i = months.indexOf(key);
+  return i >= 0 ? i : months.length - 1;
+}
+
+/// This month vs the previous month in %, or null when there is nothing to compare.
+double? monthGrowth(Dashboard d) {
+  if (d.monthly.length < 2) return null;
+  final now = DateTime.now();
+  final months = d.monthly.map((m) => m.month).toList();
+  final i = months.indexOf('${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}');
+  if (i < 1) return null;
+  final prev = d.monthly[i - 1].total;
+  if (prev <= 0) return null;
+  return (d.monthly[i].total - prev) / prev * 100;
 }

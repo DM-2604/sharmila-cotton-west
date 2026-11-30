@@ -32,12 +32,12 @@ class BillPdfFonts {
   });
 
   static const files = {
-    'regular': 'Inter-Regular.ttf',
-    'medium': 'Inter-Medium.ttf',
-    'semiBold': 'Inter-SemiBold.ttf',
-    'bold': 'Inter-Bold.ttf',
-    'italic': 'Inter-Italic.ttf',
-    'heading': 'PlayfairDisplay-Bold.ttf',
+    'regular': 'PlusJakartaSans-Regular.ttf',
+    'medium': 'PlusJakartaSans-Medium.ttf',
+    'semiBold': 'PlusJakartaSans-SemiBold.ttf',
+    'bold': 'PlusJakartaSans-Bold.ttf',
+    'italic': 'PlusJakartaSans-Italic.ttf',
+    'heading': 'PlusJakartaSans-ExtraBold.ttf',
   };
 
   /// Builds the font set from raw bytes keyed like [files].
@@ -62,32 +62,32 @@ class BillPdfFonts {
   }
 }
 
+/// "Cloud & Sage" palette (docs/COLOR_PALETTE.md).
 class _C {
-  static const cotton = PdfColor.fromInt(0xFFFBF8F2);
-  static const linen = PdfColor.fromInt(0xFFF1EAD9);
-  static const indigo = PdfColor.fromInt(0xFF1F3A5F);
-  static const indigoDeep = PdfColor.fromInt(0xFF13243D);
-  static const gold = PdfColor.fromInt(0xFFC8963E);
-  static const goldLight = PdfColor.fromInt(0xFFE7C98F);
-  static const leaf = PdfColor.fromInt(0xFF4F7A4A);
-  static const seed = PdfColor.fromInt(0xFF6B4E3D);
-  static const rose = PdfColor.fromInt(0xFFB5485F);
-  static const ink = PdfColor.fromInt(0xFF1B1F27);
-  static const muted = PdfColor.fromInt(0xFF6B7280);
-  static const line = PdfColor.fromInt(0xFFE3DCCB);
-  static const zebra = PdfColor.fromInt(0xFFFDFBF7);
-  static const footText = PdfColor.fromInt(0xFFC9D3E3);
+  static const cloud = PdfColor.fromInt(0xFFF4F7F5);
+  static const mist = PdfColor.fromInt(0xFFE6EEEA);
+  static const sage = PdfColor.fromInt(0xFF3F7D6B);
+  static const forest = PdfColor.fromInt(0xFF1E3D34);
+  static const sand = PdfColor.fromInt(0xFFD9A85B);
+  static const sandLight = PdfColor.fromInt(0xFFF6EBD6);
+  static const leaf = PdfColor.fromInt(0xFF2F8F5B);
+  static const rose = PdfColor.fromInt(0xFFC0504D);
+  static const ink = PdfColor.fromInt(0xFF0F1B17);
+  static const muted = PdfColor.fromInt(0xFF5E6F69);
+  static const line = PdfColor.fromInt(0xFFDDE6E1);
+  static const zebra = PdfColor.fromInt(0xFFF9FBFA);
+  static const footText = PdfColor.fromInt(0xFFC9DAD3);
   static const white70 = PdfColor(1, 1, 1, 0.5);
 }
 
 const _logoSvg = '''
 <svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <path d="M32 40 L22 56 M32 40 L42 56 M32 40 V58" stroke="#4F7A4A" stroke-width="3" stroke-linecap="round" fill="none"/>
-  <circle cx="22" cy="28" r="11" fill="#ffffff" stroke="#E3DCCB"/>
-  <circle cx="42" cy="28" r="11" fill="#ffffff" stroke="#E3DCCB"/>
-  <circle cx="32" cy="18" r="12" fill="#ffffff" stroke="#E3DCCB"/>
-  <circle cx="32" cy="34" r="10" fill="#ffffff" stroke="#E3DCCB"/>
-  <path d="M18 42 Q32 50 46 42" stroke="#6B4E3D" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M32 40 L22 56 M32 40 L42 56 M32 40 V58" stroke="#3F7D6B" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <circle cx="22" cy="28" r="11" fill="#ffffff" stroke="#DDE6E1"/>
+  <circle cx="42" cy="28" r="11" fill="#ffffff" stroke="#DDE6E1"/>
+  <circle cx="32" cy="18" r="12" fill="#ffffff" stroke="#DDE6E1"/>
+  <circle cx="32" cy="34" r="10" fill="#ffffff" stroke="#DDE6E1"/>
+  <path d="M18 42 Q32 50 46 42" stroke="#D9A85B" stroke-width="3" fill="none" stroke-linecap="round"/>
 </svg>''';
 
 /// "9726466743" → "+91 97264 66743"; anything else is returned unchanged.
@@ -189,7 +189,7 @@ class _BillPdf {
 
   static const mm = PdfPageFormat.mm;
   static const headerH = 40 * mm;
-  static const goldH = 2.2 * mm;
+  static const ruleH = 2.2 * mm;
 
   String v(String k) => (s[k] ?? '').trim();
   String get company => v('company_name').isEmpty ? 'SHARMILA COTTON WEST' : v('company_name');
@@ -208,11 +208,11 @@ class _BillPdf {
       ignoreMargins: true,
       child: pw.Stack(children: [
         if (ctx.pageNumber == 1) ...[
-          pw.Positioned(left: 0, top: 0, child: pw.Container(width: pageW, height: headerH, color: _C.indigo)),
-          pw.Positioned(left: 0, top: headerH, child: pw.Container(width: pageW, height: goldH, color: _C.gold)),
+          pw.Positioned(left: 0, top: 0, child: pw.Container(width: pageW, height: headerH, color: _C.sage)),
+          pw.Positioned(left: 0, top: headerH, child: pw.Container(width: pageW, height: ruleH, color: _C.sand)),
         ] else
-          pw.Positioned(left: 0, top: 0, child: pw.Container(width: pageW, height: 2.2 * mm, color: _C.gold)),
-        pw.Positioned(left: 0, top: pageH - 7 * mm, child: pw.Container(width: pageW, height: 7 * mm, color: _C.indigoDeep)),
+          pw.Positioned(left: 0, top: 0, child: pw.Container(width: pageW, height: ruleH, color: _C.sand)),
+        pw.Positioned(left: 0, top: pageH - 7 * mm, child: pw.Container(width: pageW, height: 7 * mm, color: _C.forest)),
       ]),
     );
   }
@@ -235,7 +235,7 @@ class _BillPdf {
       return pw.Padding(
         padding: const pw.EdgeInsets.only(top: 8 * mm, bottom: 4 * mm),
         child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Text(company, style: st(size: 11, font: f.heading, color: _C.indigo)),
+          pw.Text(company, style: st(size: 11, font: f.heading, color: _C.sage)),
           pw.Text('${bill.billNo} · ${Fmt.date(bill.billDate)} (continued)', style: st(size: 8, color: _C.muted)),
         ]),
       );
@@ -265,26 +265,26 @@ class _BillPdf {
     final stateCode = v('state_code').isEmpty ? '24' : v('state_code');
 
     return pw.Container(
-      height: headerH + goldH + 6 * mm,
-      padding: const pw.EdgeInsets.only(top: 6 * mm, bottom: goldH + 6 * mm + 4 * mm),
+      height: headerH + ruleH + 6 * mm,
+      padding: const pw.EdgeInsets.only(top: 6 * mm, bottom: ruleH + 6 * mm + 4 * mm),
       child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
         pw.Container(
           width: 17 * mm,
           height: 17 * mm,
-          decoration: const pw.BoxDecoration(color: _C.cotton, shape: pw.BoxShape.circle),
+          decoration: pw.BoxDecoration(color: PdfColors.white, borderRadius: pw.BorderRadius.circular(5 * mm)),
           alignment: pw.Alignment.center,
           child: pw.SvgImage(svg: _logoSvg, width: 11 * mm, height: 11 * mm),
         ),
         pw.SizedBox(width: 5 * mm),
         pw.Expanded(
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, mainAxisSize: pw.MainAxisSize.min, children: [
-            pw.Text(company, style: st(size: 20, font: f.heading, color: PdfColors.white, spacing: 0.5)),
+            pw.Text(company, style: st(size: 20, font: f.heading, color: PdfColors.white, spacing: -0.2)),
             if (lang != BillLanguage.en && v('company_name_gu').isNotEmpty) ...[
               pw.SizedBox(height: 0.6 * mm),
               txt(v('company_name_gu'), size: 11, weight: 600, color: PdfColors.white, maxWidth: 110 * mm),
             ],
             pw.SizedBox(height: 1.5 * mm),
-            pw.Text(tagline.toUpperCase(), style: st(size: 8, font: f.medium, color: _C.goldLight, spacing: 2.2)),
+            pw.Text(tagline.toUpperCase(), style: st(size: 8, font: f.semiBold, color: _C.sandLight, spacing: 2.2)),
             pw.SizedBox(height: 2 * mm),
             for (final l in addrLines) txt(l, size: 8.3, color: PdfColors.white, maxWidth: 110 * mm),
             if (contact.isNotEmpty)
@@ -338,7 +338,7 @@ class _BillPdf {
         lower(),
         if (bill.notes.isNotEmpty) ...[
           pw.SizedBox(height: 4 * mm),
-          txt('Notes: ${bill.notes}', size: 8.3, color: _C.seed, maxWidth: _contentW),
+          txt('Notes: ${bill.notes}', size: 8.3, color: _C.muted, maxWidth: _contentW),
         ],
         pw.SizedBox(height: 6 * mm),
         foot(),
@@ -397,14 +397,14 @@ class _BillPdf {
         child: pw.Container(
           padding: const pw.EdgeInsets.symmetric(horizontal: 4 * mm, vertical: 3.5 * mm),
           decoration: pw.BoxDecoration(
-            color: _C.cotton,
+            color: _C.cloud,
             border: pw.Border.all(color: _C.line, width: 0.75),
             borderRadius: pw.BorderRadius.circular(3 * mm),
           ),
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(title.toUpperCase(), style: st(size: 7, font: f.semiBold, color: _C.seed, spacing: 1.5)),
+            pw.Text(title.toUpperCase(), style: st(size: 7, font: f.bold, color: _C.sage, spacing: 1.5)),
             pw.SizedBox(height: 1.5 * mm),
-            txt(name.primary, size: 11, weight: 700, color: _C.indigo, maxWidth: _partyTextW),
+            txt(name.primary, size: 11, weight: 700, color: _C.forest, maxWidth: _partyTextW),
             if (name.secondary != null) txt(name.secondary!, size: 8.5, color: _C.muted, maxWidth: _partyTextW),
             pw.SizedBox(height: 1 * mm),
             for (final l in lines.where((e) => e.trim().isNotEmpty)) txt(l, maxWidth: _partyTextW, lineSpacing: 2),
@@ -463,7 +463,7 @@ class _BillPdf {
 
     pw.Widget descCell(BillItem it) {
       final t = billText(lang, it.descriptionGu, it.description);
-      const w = _contentW - (9 + 16 + 30 + 22 + 32) * mm - 5 * mm;
+      const w = _contentW - (9 + 30 + 22 + 32) * mm - 5 * mm;
       return pw.Padding(
         padding: const pw.EdgeInsets.symmetric(horizontal: 2.5 * mm, vertical: 2.8 * mm),
         child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
@@ -478,7 +478,6 @@ class _BillPdf {
 
     final units = bill.items.map((e) => e.unit).toSet();
     final sameUnit = units.length == 1 ? units.first : null;
-    final totalBags = bill.items.fold<double>(0, (a, e) => a + e.bags);
     final totalQty = bill.items.fold<double>(0, (a, e) => a + e.qty);
     final totalAmt = bill.items.fold<double>(0, (a, e) => a + (e.amount != 0 ? e.amount : r2(e.qty * e.rate)));
     final bold = st(font: f.bold);
@@ -491,22 +490,20 @@ class _BillPdf {
       columnWidths: const {
         0: pw.FixedColumnWidth(9 * mm),
         1: pw.FlexColumnWidth(),
-        2: pw.FixedColumnWidth(16 * mm),
-        3: pw.FixedColumnWidth(30 * mm),
-        4: pw.FixedColumnWidth(22 * mm),
-        5: pw.FixedColumnWidth(32 * mm),
+        2: pw.FixedColumnWidth(30 * mm),
+        3: pw.FixedColumnWidth(22 * mm),
+        4: pw.FixedColumnWidth(32 * mm),
       },
       children: [
         pw.TableRow(
           repeat: true,
           decoration: const pw.BoxDecoration(
-            color: _C.indigo,
+            color: _C.sage,
             borderRadius: pw.BorderRadius.only(topLeft: pw.Radius.circular(2 * mm), topRight: pw.Radius.circular(2 * mm)),
           ),
           children: [
             th('#'),
             th('Description of Goods'),
-            th('Bags', right: true),
             th('Qty', right: true),
             th('Rate (₹)', right: true),
             th('Amount (₹)', right: true),
@@ -518,7 +515,6 @@ class _BillPdf {
             children: [
               td('${i + 1}'),
               descCell(bill.items[i]),
-              td(bill.items[i].bags == 0 ? '' : Fmt.qty(bill.items[i].bags), right: true),
               td('${Fmt.qty2(bill.items[i].qty)} ${bill.items[i].unit}', right: true),
               td(Fmt.amount(bill.items[i].rate), right: true),
               td(Fmt.amount(bill.items[i].amount != 0 ? bill.items[i].amount : r2(bill.items[i].qty * bill.items[i].rate)),
@@ -526,11 +522,10 @@ class _BillPdf {
             ],
           ),
         pw.TableRow(
-          decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: _C.indigo, width: 1.5))),
+          decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: _C.sage, width: 1.5))),
           children: [
             td(''),
             td('Total', style: bold),
-            td(totalBags == 0 ? '' : Fmt.qty(totalBags), right: true, style: bold),
             td(sameUnit == null ? Fmt.qty2(totalQty) : '${Fmt.qty2(totalQty)} $sameUnit', right: true, style: bold),
             td(''),
             td(Fmt.amount(totalAmt), right: true, style: bold),
@@ -547,11 +542,11 @@ class _BillPdf {
           pw.Container(
             width: double.infinity,
             padding: const pw.EdgeInsets.symmetric(horizontal: 4 * mm, vertical: 3.5 * mm),
-            decoration: pw.BoxDecoration(color: _C.linen, borderRadius: pw.BorderRadius.circular(3 * mm)),
+            decoration: pw.BoxDecoration(color: _C.mist, borderRadius: pw.BorderRadius.circular(3 * mm)),
             child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
               pw.Text('AMOUNT IN WORDS', style: lbl),
               pw.SizedBox(height: 0.8 * mm),
-              pw.Text(amountInWords(bill.total), style: st(size: 9.5, font: f.semiBold, color: _C.indigo)),
+              pw.Text(amountInWords(bill.total), style: st(size: 9.5, font: f.semiBold, color: _C.forest)),
             ]),
           ),
           if (bill.hasTax) ...[pw.SizedBox(height: 4 * mm), hsnTable()],
@@ -562,26 +557,73 @@ class _BillPdf {
     ]);
   }
 
+  /// HSN-wise tax summary. For manual-tax bills the stored CGST/SGST/IGST are spread over the HSN
+  /// groups (see [hsnTaxRows]), so the columns and the total row tie to the stored bill totals.
   pw.Widget hsnTable() {
-    final rows = hsnSummary(
+    final rows = hsnTaxRows(
       bill.items.map((e) => TaxLine(description: e.description, hsn: e.hsn, qty: e.qty, rate: e.rate, gstRate: e.gstRate)).toList(),
       discount: bill.discount,
       freight: bill.freight,
-    ).where((r) => r.gstRate > 0).toList();
+      isIgst: bill.isIgst,
+      taxManual: bill.taxManual,
+      cgst: bill.cgst,
+      sgst: bill.sgst,
+      igst: bill.igst,
+    );
     final h = st(size: 6.8, font: f.semiBold, color: _C.muted, spacing: 0.6);
     final c = st(size: 8);
+    final cb = st(size: 8, font: f.bold);
     pw.Widget cell(String t, pw.TextStyle style, {bool right = true}) => pw.Padding(
           padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 1.6 * mm),
           child: pw.Text(t, style: style, textAlign: right ? pw.TextAlign.right : pw.TextAlign.left),
         );
     const border = pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _C.line, width: 0.75)));
+    const head = pw.BoxDecoration(
+        color: _C.mist, borderRadius: pw.BorderRadius.all(pw.Radius.circular(1.5 * mm)));
+
+    if (bill.taxManual) {
+      // Typed amounts: no per-rate columns (they would not match), one column per tax head used.
+      final heads = [
+        if (bill.cgst > 0) ('CGST Amt', (HsnTaxRow r) => r.cgst, bill.cgst),
+        if (bill.sgst > 0) ('SGST Amt', (HsnTaxRow r) => r.sgst, bill.sgst),
+        if (bill.igst > 0) ('IGST Amt', (HsnTaxRow r) => r.igst, bill.igst),
+      ];
+      final taxable = rows.fold<double>(0, (a, r) => a + r.taxable);
+      return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Table(children: [
+          pw.TableRow(decoration: head, children: [
+            cell('HSN', h, right: false),
+            cell('TAXABLE VALUE', h),
+            for (final x in heads) cell(x.$1.toUpperCase(), h),
+            cell('TOTAL TAX', h),
+          ]),
+          for (final r in rows)
+            pw.TableRow(decoration: border, children: [
+              cell(r.hsn.isEmpty ? '—' : r.hsn, c, right: false),
+              cell(Fmt.amount(r.taxable), c),
+              for (final x in heads) cell(Fmt.amount(x.$2(r)), c),
+              cell(Fmt.amount(r.tax), c),
+            ]),
+          pw.TableRow(children: [
+            cell('Total', cb, right: false),
+            cell(Fmt.amount(r2(taxable)), cb),
+            for (final x in heads) cell(Fmt.amount(x.$3), cb),
+            cell(Fmt.amount(bill.tax), cb),
+          ]),
+        ]),
+        pw.SizedBox(height: 1 * mm),
+        pw.Text('GST amounts entered manually (${Fmt.rate(effectiveGstRate(bill.tax, bill.taxableValue))}% of taxable value).',
+            style: st(size: 7, color: _C.muted)),
+      ]);
+    }
+
     final igst = bill.isIgst;
     final headers = igst
         ? ['HSN', 'Taxable Value', 'IGST Rate', 'IGST Amount', 'Total Tax']
         : ['HSN', 'Taxable Value', 'CGST', 'CGST Amt', 'SGST', 'SGST Amt', 'Total Tax'];
     return pw.Table(children: [
       pw.TableRow(
-        decoration: border,
+        decoration: head,
         children: [for (var i = 0; i < headers.length; i++) cell(headers[i].toUpperCase(), h, right: i > 0)],
       ),
       for (final r in rows)
@@ -592,16 +634,16 @@ class _BillPdf {
                   cell(r.hsn.isEmpty ? '—' : r.hsn, c, right: false),
                   cell(Fmt.amount(r.taxable), c),
                   cell('${Fmt.rate(r.gstRate)}%', c),
-                  cell(Fmt.amount(r.tax), c),
+                  cell(Fmt.amount(r.igst), c),
                   cell(Fmt.amount(r.tax), c),
                 ]
               : [
                   cell(r.hsn.isEmpty ? '—' : r.hsn, c, right: false),
                   cell(Fmt.amount(r.taxable), c),
                   cell('${Fmt.rate(r.gstRate / 2)}%', c),
-                  cell(Fmt.amount(r.halfTax), c),
+                  cell(Fmt.amount(r.cgst), c),
                   cell('${Fmt.rate(r.gstRate / 2)}%', c),
-                  cell(Fmt.amount(r.otherHalfTax), c),
+                  cell(Fmt.amount(r.sgst), c),
                   cell(Fmt.amount(r.tax), c),
                 ],
         ),
@@ -612,6 +654,9 @@ class _BillPdf {
     final rates = bill.items.where((e) => e.gstRate > 0).map((e) => e.gstRate).toSet();
     final single = rates.length == 1 ? rates.first : null;
     String withRate(String name, double? r) => r == null ? name : '$name @ ${Fmt.rate(r)}%';
+    // Manual tax: label each head with its effective rate on the taxable value.
+    String headLabel(String name, double amount, double? autoRate) =>
+        bill.taxManual ? withRate(name, effectiveGstRate(amount, bill.taxableValue)) : withRate(name, autoRate);
 
     pw.Widget row(String l, String r, {bool sep = false}) => pw.Container(
           padding: pw.EdgeInsets.only(top: sep ? 2.4 * mm : 1.7 * mm, bottom: 1.7 * mm),
@@ -629,14 +674,18 @@ class _BillPdf {
       row('Discount', Fmt.amount(bill.discount)),
       row('Freight', Fmt.amount(bill.freight)),
       row(bill.hasTax ? 'Taxable Value' : 'Net Value', Fmt.amount(bill.taxableValue), sep: true),
-      if (bill.cgst > 0) row(withRate('CGST', single == null ? null : single / 2), Fmt.amount(bill.cgst)),
-      if (bill.sgst > 0) row(withRate('SGST', single == null ? null : single / 2), Fmt.amount(bill.sgst)),
-      if (bill.igst > 0) row(withRate('IGST', single), Fmt.amount(bill.igst)),
+      if (bill.cgst > 0) row(headLabel('CGST', bill.cgst, single == null ? null : single / 2), Fmt.amount(bill.cgst)),
+      if (bill.sgst > 0) row(headLabel('SGST', bill.sgst, single == null ? null : single / 2), Fmt.amount(bill.sgst)),
+      if (bill.igst > 0) row(headLabel('IGST', bill.igst, single), Fmt.amount(bill.igst)),
       row('Round Off', Fmt.signed(bill.roundOff)),
       pw.SizedBox(height: 2.5 * mm),
       pw.Container(
         padding: const pw.EdgeInsets.symmetric(horizontal: 4 * mm, vertical: 3.5 * mm),
-        decoration: pw.BoxDecoration(color: _C.gold, borderRadius: pw.BorderRadius.circular(3 * mm)),
+        decoration: pw.BoxDecoration(
+          color: _C.sage,
+          borderRadius: pw.BorderRadius.circular(3 * mm),
+          border: const pw.Border(bottom: pw.BorderSide(color: _C.sand, width: 1.6 * mm)),
+        ),
         child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
           pw.Text('GRAND TOTAL', style: st(size: 7.5, font: f.semiBold, color: PdfColors.white, spacing: 1.5)),
           pw.Text('₹ ${Fmt.amount(bill.total)}', style: st(size: 15, font: f.bold, color: PdfColors.white)),
@@ -648,10 +697,10 @@ class _BillPdf {
   pw.Widget foot() {
     pw.Widget h4(String t) => pw.Padding(
           padding: const pw.EdgeInsets.only(bottom: 1.5 * mm),
-          child: pw.Text(t.toUpperCase(), style: st(size: 7, font: f.semiBold, color: _C.seed, spacing: 1.5)),
+          child: pw.Text(t.toUpperCase(), style: st(size: 7, font: f.bold, color: _C.sage, spacing: 1.5)),
         );
     pw.TextStyle p(String value) =>
-        _isPlaceholder(value) ? st(size: 8.3, font: f.italic, color: _C.seed, height: 2.2) : st(size: 8.3, height: 2.2);
+        _isPlaceholder(value) ? st(size: 8.3, font: f.italic, color: _C.muted, height: 2.2) : st(size: 8.3, height: 2.2);
     String or(String k, String ph) => v(k).isEmpty ? ph : v(k);
 
     final bankName = or('bank_name', '[Bank name]');
@@ -697,7 +746,7 @@ class _BillPdf {
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text('For $company', style: st(size: 9.5, font: f.semiBold, color: _C.indigo), textAlign: pw.TextAlign.right),
+              pw.Text('For $company', style: st(size: 9.5, font: f.bold, color: _C.forest), textAlign: pw.TextAlign.right),
               pw.Container(
                 width: 62 * mm,
                 padding: const pw.EdgeInsets.only(top: 1.2 * mm),

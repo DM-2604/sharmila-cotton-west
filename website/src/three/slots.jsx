@@ -1,8 +1,10 @@
-// 3D "slots": any section can place <Art3D variant="…" /> where a 3D scene should appear.
-// The slots are plain divs (no three.js in the main bundle). One shared WebGL canvas, loaded
-// lazily, draws a scene into every slot (drei <View track>), so many sections can have 3D
-// without creating many WebGL contexts.
+// 3D "slots": any section places <Art3D variant="…" /> where a 3D scene should appear.
+// Slots are plain divs (no three.js in the main bundle). One shared, click-through WebGL
+// canvas, loaded lazily after first paint, draws a scene into every slot (drei <View track>),
+// so many sections get 3D from a single WebGL context.
+// Until the canvas has drawn (or without WebGL) each slot shows a static illustration.
 import { Component, Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { SceneArt } from '../components/CottonMark.jsx';
 
 const Ctx = createContext(null);
 
@@ -17,17 +19,27 @@ export function SlotsProvider({ children }) {
 
 export const useSlots = () => useContext(Ctx)?.slots || [];
 
-/** A place for a 3D scene. variant: bolls | carousel | yarn | bale | fabric | spools | leaves */
-export function Art3D({ variant = 'bolls', className = '', style }) {
+/**
+ * A place for a 3D scene.
+ * variant: hero | cotton | showcase | transform | memories | contact |
+ *          page-products | page-gallery | page-memories | page-about | page-contact | page-404
+ * progress: optional ref to an element whose scroll position drives the scene (pinned stories).
+ * art: which static illustration to show while loading / without WebGL (defaults by variant).
+ */
+export function Art3D({ variant = 'cotton', progress, art, className = '', style }) {
   const ref = useRef(null);
   const ctx = useContext(Ctx);
   useEffect(() => {
     if (!ctx) return undefined;
-    const id = ctx.add({ ref, variant });
+    const id = ctx.add({ ref, variant, progress });
     return () => ctx.remove(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant]);
-  return <div ref={ref} className={`art3d ${className}`} style={style} aria-hidden="true" />;
+  return (
+    <div ref={ref} className={`art3d ${className}`} style={style} aria-hidden="true">
+      <div className="art-fallback"><SceneArt kind={art || variant} /></div>
+    </div>
+  );
 }
 
 // ---------- lazy loader for the shared canvas ----------
@@ -41,6 +53,7 @@ function hasWebGL() {
 class Boundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { document.documentElement.classList.remove('has-3d'); }
   render() { return this.state.failed ? null : this.props.children; }
 }
 
@@ -49,10 +62,11 @@ export function SectionViewsLoader() {
   const [mount, setMount] = useState(false);
   useEffect(() => {
     if (!hasWebGL()) return undefined;
+    // after first paint and idle time, so text and layout come first
     const go = () => setMount(true);
-    const id = 'requestIdleCallback' in window ? window.requestIdleCallback(go, { timeout: 1500 }) : setTimeout(go, 400);
+    const id = 'requestIdleCallback' in window ? window.requestIdleCallback(go, { timeout: 1200 }) : setTimeout(go, 350);
     return () => ('cancelIdleCallback' in window ? window.cancelIdleCallback(id) : clearTimeout(id));
   }, []);
-  if (!mount || !slots.length) return null;
+  if (!mount) return null;
   return <Boundary><Suspense fallback={null}><SectionViews slots={slots} /></Suspense></Boundary>;
 }

@@ -51,8 +51,8 @@ Future<Party?> pickParty(BuildContext context, {bool allowCreate = true}) => sho
           dense: true,
           leading: CircleAvatar(
             radius: 18,
-            backgroundColor: AppColors.linen,
-            foregroundColor: AppColors.indigo,
+            backgroundColor: AppColors.mist,
+            foregroundColor: AppColors.sage,
             child: Text(_initial(p.nameGu.isNotEmpty ? p.nameGu : p.name), style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
           title: BilingualOptionText(p.label, muted: p.city),
@@ -85,7 +85,7 @@ Future<Product?> pickProduct(BuildContext context, {bool allowCreate = true}) {
           child: NetImage(config.resolveUrl(p.imageUrl), width: 40, height: 40, placeholder: Icons.grass),
         ),
         title: BilingualOptionText(p.label, muted: p.unit),
-        trailing: Text(Fmt.money(p.rate), style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.indigo)),
+        trailing: Text(Fmt.money(p.rate), style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.sage)),
       ),
     ),
   );

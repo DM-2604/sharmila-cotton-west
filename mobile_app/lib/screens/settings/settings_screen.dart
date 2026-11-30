@@ -57,7 +57,7 @@ class SettingsScreen extends StatelessWidget {
           child: Row(children: [
             CircleAvatar(
               radius: 26,
-              backgroundColor: AppColors.indigo,
+              backgroundColor: AppColors.sage,
               child: Text((user?.name.isNotEmpty ?? false) ? user!.name[0].toUpperCase() : '?',
                   style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
             ),
@@ -68,7 +68,7 @@ class SettingsScreen extends StatelessWidget {
                 Text('@${user?.username ?? ''}', style: const TextStyle(color: AppColors.muted)),
               ]),
             ),
-            StatusBadge(auth.isAdmin ? 'Admin' : 'Staff', auth.isAdmin ? AppColors.gold : AppColors.indigo),
+            StatusBadge(auth.isAdmin ? 'Admin' : 'Staff', auth.isAdmin ? AppColors.sand : AppColors.sage),
           ]),
         ),
         const SectionTitle('Data'),

@@ -49,7 +49,7 @@ Future<RasterText> rasterise(RasterRequest r) async {
     ..pushStyle(ui.TextStyle(
       color: ui.Color(r.argb),
       fontFamily: RasterText.fontFamily,
-      fontFamilyFallback: const ['Inter'],
+      fontFamilyFallback: const ['PlusJakartaSans'],
       fontSize: r.fontSize,
       fontWeight: _weight(r.weight),
     ))

@@ -34,7 +34,13 @@ const T = {
   why4t: ['Direct communication', 'સીધો સંપર્ક'],
   why4: ['Talk to us directly about products, quantities and delivery. Website enquiries reach our team directly.',
     'ઉત્પાદનો, જથ્થો અને ડિલિવરી વિશે અમારી સાથે સીધી વાત કરો. વેબસાઇટ પરની પૂછપરછ સીધી અમારી ટીમ સુધી પહોંચે છે.'],
+  statNatural: ['100% Natural', '100% કુદરતી'], statYears: ['Years of experience', 'વર્ષોનો અનુભવ'], statOrigin: ['Origin', 'ઉત્પત્તિ'],
+  originsEyebrow: ['Pure from the field', 'ખેતરમાંથી સીધું'],
+  originsTitle: ['Cotton from the heart of Gujarat', 'ગુજરાતના હૃદયમાંથી કપાસ'],
+  originsText: ['Sharmila Cotton West sources cotton from the fields of North Gujarat, delivering mattresses, cushions and cotton products built for comfort and durability. Every product carries the warmth of a craft rooted in generations of cotton tradition.',
+    'શર્મિલા કોટન વેસ્ટ ઉત્તર ગુજરાતના ખેતરોમાંથી કપાસ મેળવે છે, આરામ અને ટકાઉપણા માટે બનેલા ગાદલા, ઓશીકા અને કપાસ ઉત્પાદનો ઉપલબ્ધ કરાવે છે.'],
   ourProducts: ['Our products', 'અમારા ઉત્પાદનો'], highlights: ['Product highlights', 'મુખ્ય ઉત્પાદનો'], allProducts: ['All products', 'બધા ઉત્પાદનો'],
+  productsSub: ['Browse our range. Contact us for current availability, rates and quantities.', 'અમારી શ્રેણી જુઓ. હાલની ઉપલબ્ધતા, ભાવ અને જથ્થા માટે અમારો સંપર્ક કરો.'],
   catalogueSoon: ['Product catalogue coming soon', 'ઉત્પાદન સૂચિ ટૂંક સમયમાં'],
   catalogueSoonText: ['Our product list is being prepared. Please contact us for current availability.', 'અમારી ઉત્પાદન સૂચિ તૈયાર થઈ રહી છે. હાલની ઉપલબ્ધતા માટે કૃપા કરી અમારો સંપર્ક કરો.'],
   journey: ['Moments from our journey', 'અમારી સફરની પળો'],
@@ -47,7 +53,6 @@ const T = {
 
   // products
   catalogue: ['Catalogue', 'સૂચિ'],
-  productsSub: ['Browse our range. Contact us for current availability, rates and quantities.', 'અમારી શ્રેણી જુઓ. હાલની ઉપલબ્ધતા, ભાવ અને જથ્થા માટે અમારો સંપર્ક કરો.'],
   all: ['All', 'બધા'], searchProducts: ['Search products', 'ઉત્પાદનો શોધો'], filterCat: ['Filter by category', 'શ્રેણી મુજબ જુઓ'],
   productsError: ['Could not load products. Please try again later.', 'ઉત્પાદનો લોડ થઈ શક્યા નહીં. કૃપા કરી થોડી વાર પછી પ્રયાસ કરો.'],
   productsSoon: ['Products coming soon', 'ઉત્પાદનો ટૂંક સમયમાં'], askProducts: ['Ask about products', 'ઉત્પાદનો વિશે પૂછો'],
@@ -129,8 +134,8 @@ export function LangSwitch({ className = '' }) {
   const { lang, setLang, t } = useLang();
   return (
     <div className={`lang-switch ${className}`} role="group" aria-label={t('language')}>
-      <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')} lang="en">EN</button>
-      <button type="button" aria-pressed={lang === 'gu'} onClick={() => setLang('gu')} lang="gu">ગુજ</button>
+      <button type="button" className={`lang-btn${lang === 'en' ? ' active' : ''}`} aria-pressed={lang === 'en'} onClick={() => setLang('en')} lang="en">EN</button>
+      <button type="button" className={`lang-btn${lang === 'gu' ? ' active' : ''}`} aria-pressed={lang === 'gu'} onClick={() => setLang('gu')} lang="gu">ગુજ</button>
     </div>
   );
 }

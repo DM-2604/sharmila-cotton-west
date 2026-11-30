@@ -16,6 +16,14 @@ const P = {
   download: 'M12 4v11M7 10l5 5 5-5M4 20h16', edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   check: 'M5 12l5 5 9-10', logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10', external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   alert: 'M12 3l10 18H2zM12 10v5M12 18v.01', sparkle: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
+  // Portal additions
+  filter: 'M4 5h16l-6.5 7.5V19l-3-1.5v-5z', panel: 'M4 4h16v16H4zM9.5 4v16', calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  wallet: 'M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1zM4 7l12-3v3M16 13h.01', rupee: 'M7 5h10M7 9h10M8 5c5 0 5 8 0 8h-1l7 7',
+  chart: 'M4 20h16M7 16v-5M12 16V7M17 16v-8', more: 'M5 12h.01M12 12h.01M19 12h.01', dots: 'M12 5h.01M12 12h.01M12 19h.01',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  refresh: 'M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4', percent: 'M19 5L5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  up: 'M6 15l6-6 6 6', building: 'M4 21V5l8-2v18M12 8h8v13M4 21h16M8 8h.01M8 12h.01M8 16h.01M16 12h.01M16 16h.01',
 };
 export default function Icon({ name, size = 20, stroke = 1.8, ...rest }) {
   return (

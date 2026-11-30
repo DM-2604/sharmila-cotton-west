@@ -45,6 +45,14 @@ class BillTotals {
   final double total;
   final String? error;
 
+  /// True when [cgst]/[sgst]/[igst] are typed amounts rather than the calculated ones.
+  final bool taxManual;
+
+  /// The calculated (automatic) amounts — the suggestion shown in the form and used by "Auto".
+  final double autoCgst;
+  final double autoSgst;
+  final double autoIgst;
+
   const BillTotals({
     required this.lines,
     required this.subtotal,
@@ -58,10 +66,20 @@ class BillTotals {
     required this.roundOff,
     required this.total,
     this.error,
+    this.taxManual = false,
+    this.autoCgst = 0,
+    this.autoSgst = 0,
+    this.autoIgst = 0,
   });
 
   double get tax => r2(cgst + sgst + igst);
+
+  /// Effective GST rate in percent of the taxable value (0 when there is nothing taxable).
+  double get effectiveRate => effectiveGstRate(tax, taxableValue);
 }
+
+/// Tax as a percentage of the taxable value, rounded to 2 decimals.
+double effectiveGstRate(double tax, double taxable) => taxable > 0 ? r2(tax / taxable * 100) : 0;
 
 /// Place-of-supply state code: ship-to state, else party state, else company state.
 String placeOfSupply({String? shipStateCode, String? partyStateCode, String? companyStateCode}) {
@@ -79,6 +97,10 @@ BillTotals calculateBill({
   String? shipStateCode,
   String? partyStateCode,
   String companyStateCode = '24',
+  bool taxManual = false,
+  double cgst = 0,
+  double sgst = 0,
+  double igst = 0,
 }) {
   final lines = items.where((l) => l.description.trim().isNotEmpty && l.qty > 0).toList();
   final subtotal = r2(lines.fold<double>(0, (s, l) => s + l.amount));
@@ -89,7 +111,7 @@ BillTotals calculateBill({
   final taxable = r2(subtotal - disc + frt);
 
   final pos = placeOfSupply(shipStateCode: shipStateCode, partyStateCode: partyStateCode, companyStateCode: companyStateCode);
-  final isIgst = pos.isNotEmpty && companyStateCode.isNotEmpty && pos != companyStateCode;
+  final autoIgstState = pos.isNotEmpty && companyStateCode.isNotEmpty && pos != companyStateCode;
 
   double tax = 0;
   for (final l in lines) {
@@ -98,10 +120,22 @@ BillTotals calculateBill({
     tax += lineTaxable * l.gstRate / 100;
   }
   tax = r2(tax);
-  final cgst = isIgst ? 0.0 : r2(tax / 2);
-  final sgst = isIgst ? 0.0 : r2(tax - cgst);
-  final igst = isIgst ? tax : 0.0;
-  final gross = r2(taxable + cgst + sgst + igst);
+  final autoCgst = autoIgstState ? 0.0 : r2(tax / 2);
+  final autoSgst = autoIgstState ? 0.0 : r2(tax - autoCgst);
+  final autoIgst = autoIgstState ? tax : 0.0;
+
+  // Manual override (server: `tax_manual`): the typed amounts replace the calculated ones and the
+  // total and round-off are recomputed from them.
+  var c = autoCgst, s = autoSgst, i = autoIgst;
+  var isIgst = autoIgstState;
+  if (taxManual) {
+    if (cgst < 0 || sgst < 0 || igst < 0) error ??= 'Tax amounts cannot be negative';
+    c = r2(cgst.clamp(0, double.infinity));
+    s = r2(sgst.clamp(0, double.infinity));
+    i = r2(igst.clamp(0, double.infinity));
+    if (i > 0 && c == 0 && s == 0) isIgst = true;
+  }
+  final gross = r2(taxable + c + s + i);
   final total = jsRound(gross);
   return BillTotals(
     lines: lines,
@@ -110,12 +144,16 @@ BillTotals calculateBill({
     freight: frt,
     taxableValue: taxable,
     isIgst: isIgst,
-    cgst: cgst,
-    sgst: sgst,
-    igst: igst,
+    cgst: c,
+    sgst: s,
+    igst: i,
     roundOff: r2(total - gross),
     total: total,
     error: error,
+    taxManual: taxManual,
+    autoCgst: autoCgst,
+    autoSgst: autoSgst,
+    autoIgst: autoIgst,
   );
 }
 
@@ -138,4 +176,73 @@ List<HsnRow> hsnSummary(List<TaxLine> items, {double discount = 0, double freigh
     r.tax = r2(r.tax);
   }
   return groups.values.toList();
+}
+
+/// One row of the HSN tax summary on the bill, with the amounts per tax head.
+class HsnTaxRow {
+  final String hsn;
+  final double gstRate;
+  final double taxable;
+  final double cgst;
+  final double sgst;
+  final double igst;
+  const HsnTaxRow({required this.hsn, required this.gstRate, required this.taxable, this.cgst = 0, this.sgst = 0, this.igst = 0});
+
+  double get tax => r2(cgst + sgst + igst);
+}
+
+/// Splits [total] over [weights] in proportion, rounded to paise. The rounding difference goes to
+/// the largest share, so the shares always add up to [total] exactly and zero weights get exactly 0.
+List<double> allocate(double total, List<double> weights) {
+  if (weights.isEmpty) return const [];
+  final sum = weights.fold<double>(0, (a, b) => a + b);
+  var big = 0;
+  for (var k = 1; k < weights.length; k++) {
+    if (weights[k] > weights[big]) big = k;
+  }
+  final out = [for (final w in weights) sum > 0 ? r2(total * w / sum) : 0.0];
+  final used = out.fold<double>(0, (a, b) => a + b);
+  out[big] = r2(out[big] + total - used);
+  return out;
+}
+
+/// HSN rows for the printed bill.
+///
+/// Automatic tax: per-HSN amounts from [hsnSummary] (rates > 0 only), CGST/SGST as halves or IGST.
+/// Manual tax: the stored CGST/SGST/IGST totals are spread over the HSN groups in proportion to
+/// their calculated tax (or, when nothing would be taxed, their taxable value), so every column
+/// ties exactly to the stored bill totals.
+List<HsnTaxRow> hsnTaxRows(
+  List<TaxLine> items, {
+  double discount = 0,
+  double freight = 0,
+  required bool isIgst,
+  bool taxManual = false,
+  double cgst = 0,
+  double sgst = 0,
+  double igst = 0,
+}) {
+  final groups = hsnSummary(items, discount: discount, freight: freight);
+  if (!taxManual) {
+    return [
+      for (final g in groups.where((g) => g.gstRate > 0))
+        HsnTaxRow(
+          hsn: g.hsn,
+          gstRate: g.gstRate,
+          taxable: g.taxable,
+          cgst: isIgst ? 0 : g.halfTax,
+          sgst: isIgst ? 0 : g.otherHalfTax,
+          igst: isIgst ? g.tax : 0,
+        ),
+    ];
+  }
+  if (groups.isEmpty) return const [];
+  final byTax = groups.fold<double>(0, (a, g) => a + g.tax) > 0;
+  final weights = [for (final g in groups) byTax ? g.tax : g.taxable];
+  final c = allocate(cgst, weights), s = allocate(sgst, weights), i = allocate(igst, weights);
+  return [
+    for (var k = 0; k < groups.length; k++)
+      if (weights[k] > 0 || c[k] != 0 || s[k] != 0 || i[k] != 0)
+        HsnTaxRow(hsn: groups[k].hsn, gstRate: groups[k].gstRate, taxable: groups[k].taxable, cgst: c[k], sgst: s[k], igst: i[k]),
+  ];
 }

@@ -115,10 +115,10 @@ class _BilingualNameFieldsState extends State<BilingualNameFields> {
       ? const Padding(
           padding: EdgeInsets.only(right: 8),
           child: Chip(
-            label: Text('suggested', style: TextStyle(fontSize: 11, color: AppColors.seed)),
+            label: Text('suggested', style: TextStyle(fontSize: 11, color: AppColors.forest)),
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
-            backgroundColor: AppColors.linen,
+            backgroundColor: AppColors.mist,
           ),
         )
       : null;

@@ -8,7 +8,7 @@ void showSnack(BuildContext context, String message, {bool error = false}) {
   m?.hideCurrentSnackBar();
   m?.showSnackBar(SnackBar(
     content: Text(message),
-    backgroundColor: error ? AppColors.rose : AppColors.indigoDeep,
+    backgroundColor: error ? AppColors.rose : AppColors.forest,
   ));
 }
 
@@ -67,21 +67,36 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 84,
-              height: 84,
-              decoration: BoxDecoration(color: AppColors.linen, borderRadius: BorderRadius.circular(42)),
-              child: Icon(icon, size: 40, color: AppColors.seed),
+            SizedBox(
+              width: 112,
+              height: 112,
+              child: Stack(alignment: Alignment.center, children: [
+                Container(
+                  width: 112,
+                  height: 112,
+                  decoration: const BoxDecoration(color: AppColors.mist, shape: BoxShape.circle),
+                ),
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.gradient,
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: AppColors.shadow,
+                  ),
+                  child: Icon(icon, size: 32, color: Colors.white),
+                ),
+              ]),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             Text(title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontFamily: AppFonts.heading, fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.indigo)),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: AppColors.ink)),
             if (message != null) ...[
               const SizedBox(height: 6),
-              Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+              Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, height: 1.4)),
             ],
             if (action != null) ...[const SizedBox(height: 18), action!],
           ]),
@@ -124,36 +139,40 @@ class StatusBadge extends StatelessWidget {
 
   factory StatusBadge.payment(String s) => switch (s) {
         'paid' => const StatusBadge('Paid', AppColors.leaf),
-        'partial' => const StatusBadge('Part paid', AppColors.gold),
+        'partial' => const StatusBadge('Part paid', AppColors.sand),
         _ => const StatusBadge('Unpaid', AppColors.rose),
       };
 
   factory StatusBadge.status(String s) => switch (s) {
         'cancelled' => const StatusBadge('Cancelled', AppColors.rose),
         'draft' => const StatusBadge('Draft', AppColors.muted),
-        _ => const StatusBadge('Final', AppColors.indigo),
+        _ => const StatusBadge('Final', AppColors.sage),
       };
 
   static StatusBadge? eway(String s) => switch (s) {
         'generated' => const StatusBadge('E-way ✓', AppColors.leaf, icon: Icons.local_shipping_outlined),
-        'json_exported' => const StatusBadge('E-way JSON', AppColors.gold, icon: Icons.local_shipping_outlined),
+        'json_exported' => const StatusBadge('E-way JSON', AppColors.sand, icon: Icons.local_shipping_outlined),
         'cancelled' => const StatusBadge('E-way cancelled', AppColors.rose),
         _ => null,
       };
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, size: 12, color: color), const SizedBox(width: 3)],
-          Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    // Sand is decorative only: sand badges get a sand-light pill with forest text.
+    final isSand = color == AppColors.sand;
+    final fg = isSand ? AppColors.forest : color;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: isSand ? AppColors.sandLight : color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[Icon(icon, size: 12, color: fg), const SizedBox(width: 4)],
+        Text(label, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
 }
 
 class SectionTitle extends StatelessWidget {
@@ -162,31 +181,88 @@ class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.trailing});
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+        padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
         child: Row(children: [
-          Container(width: 4, height: 16, decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(2))),
-          const SizedBox(width: 8),
           Expanded(
-            child: Text(text.toUpperCase(),
-                style: const TextStyle(fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w700, color: AppColors.seed)),
+            child: Text(text,
+                style: const TextStyle(fontSize: 15, letterSpacing: -0.2, fontWeight: FontWeight.w800, color: AppColors.ink)),
           ),
           ?trailing,
         ]),
       );
 }
 
-/// White rounded card with padding.
+/// White rounded card with a soft shadow.
 class Panel extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
   final VoidCallback? onTap;
   final Color? color;
-  const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.onTap, this.color});
+  final Gradient? gradient;
+  final double radius;
+  const Panel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.onTap,
+    this.color,
+    this.gradient,
+    this.radius = AppRadius.card,
+  });
   @override
-  Widget build(BuildContext context) => Card(
-        color: color,
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: gradient == null ? (color ?? Colors.white) : null,
+        gradient: gradient,
+        borderRadius: r,
+        boxShadow: AppColors.shadow,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: r,
         clipBehavior: Clip.antiAlias,
         child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+      ),
+    );
+  }
+}
+
+/// Small rounded icon tile (mist background, sage icon) used in lists and settings.
+class IconTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final Color? background;
+  final double size;
+  const IconTile(this.icon, {super.key, this.color = AppColors.sage, this.background, this.size = 40});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: background ?? (color == AppColors.sage ? AppColors.mist : color.withValues(alpha: 0.12)),
+          borderRadius: BorderRadius.circular(size * 0.32),
+        ),
+        child: Icon(icon, size: size * 0.5, color: color),
+      );
+}
+
+/// Small "Manual" / "Auto" style pill.
+class Pill extends StatelessWidget {
+  final String label;
+  final Color background;
+  final Color foreground;
+  final IconData? icon;
+  const Pill(this.label, {super.key, this.background = AppColors.sandLight, this.foreground = AppColors.forest, this.icon});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 12, color: foreground), const SizedBox(width: 4)],
+          Text(label, style: TextStyle(color: foreground, fontSize: 11, fontWeight: FontWeight.w700)),
+        ]),
       );
 }
 
@@ -201,7 +277,7 @@ class InfoRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(flex: 2, child: Text(label, style: const TextStyle(color: AppColors.muted))),
+          Expanded(flex: 2, child: Text(label, style: TextStyle(color: strong ? AppColors.ink : AppColors.muted, fontWeight: strong ? FontWeight.w600 : FontWeight.w400))),
           const SizedBox(width: 10),
           Expanded(
             flex: 3,
@@ -231,9 +307,9 @@ class NetImage extends StatelessWidget {
     final ph = Container(
       width: width,
       height: height,
-      color: AppColors.linen,
+      color: AppColors.mist,
       alignment: Alignment.center,
-      child: Icon(placeholder, color: AppColors.seed),
+      child: Icon(placeholder, color: AppColors.sage),
     );
     if (url.isEmpty) return ph;
     return Image.network(

@@ -35,21 +35,20 @@ class _ItemRow {
   String hsn;
   double gstRate;
   String unit;
-  final bags = TextEditingController();
   final qty = TextEditingController();
   final rate = TextEditingController();
 
   _ItemRow({this.productId, this.description = '', this.descriptionGu = '', this.hsn = '', this.gstRate = 0, this.unit = 'KGS'});
 
-  factory _ItemRow.fromItem(BillItem it) => _ItemRow(
-        productId: it.productId,
-        description: it.description,
-        descriptionGu: it.descriptionGu,
-        hsn: it.hsn,
-        gstRate: it.gstRate,
-        unit: it.unit,
-      )
-        ..bags.text = it.bags == 0 ? '' : Fmt.rate(it.bags)
+  factory _ItemRow.fromItem(BillItem it) =>
+      _ItemRow(
+          productId: it.productId,
+          description: it.description,
+          descriptionGu: it.descriptionGu,
+          hsn: it.hsn,
+          gstRate: it.gstRate,
+          unit: it.unit,
+        )
         ..qty.text = it.qty == 0 ? '' : Fmt.rate(it.qty)
         ..rate.text = it.rate == 0 ? '' : Fmt.rate(it.rate);
 
@@ -66,13 +65,8 @@ class _ItemRow {
   bool get hasProduct => clean(description).isNotEmpty || clean(descriptionGu).isNotEmpty;
   String get label => bilingualLabel(descriptionGu, description);
 
-  TaxLine toTaxLine() => TaxLine(
-        description: hasProduct ? 'x' : '',
-        hsn: hsn,
-        qty: parseNum(qty.text),
-        rate: parseNum(rate.text),
-        gstRate: gstRate,
-      );
+  TaxLine toTaxLine() =>
+      TaxLine(description: hasProduct ? 'x' : '', hsn: hsn, qty: parseNum(qty.text), rate: parseNum(rate.text), gstRate: gstRate);
 
   Map<String, dynamic> toJson() {
     final en = clean(description);
@@ -83,7 +77,6 @@ class _ItemRow {
       'description': en.isNotEmpty ? en : gu,
       'description_gu': gu,
       'hsn': clean(hsn),
-      'bags': parseNum(bags.text),
       'qty': parseNum(qty.text),
       'unit': unit,
       'rate': parseNum(rate.text),
@@ -92,7 +85,6 @@ class _ItemRow {
   }
 
   void dispose() {
-    bags.dispose();
     qty.dispose();
     rate.dispose();
   }
@@ -122,6 +114,13 @@ class _BillFormScreenState extends State<BillFormScreen> {
   final _notes = TextEditingController();
   String _status = 'final';
   String _payment = 'unpaid';
+
+  // CGST/SGST/IGST amounts. While [_taxManual] is false they mirror the live calculation;
+  // typing in any of them switches to manual (server `tax_manual: true`).
+  final _cgst = TextEditingController();
+  final _sgst = TextEditingController();
+  final _igst = TextEditingController();
+  bool _taxManual = false;
 
   bool get _isEdit => widget.bill != null;
 
@@ -171,11 +170,42 @@ class _BillFormScreenState extends State<BillFormScreen> {
     _notes.text = s('notes');
     _status = s('status').isEmpty ? 'final' : s('status');
     _payment = s('payment_status').isEmpty ? 'unpaid' : s('payment_status');
+    _taxManual = asBool(j['tax_manual']);
+    if (_taxManual) {
+      _cgst.text = _taxText(asDouble(j['cgst']));
+      _sgst.text = _taxText(asDouble(j['sgst']));
+      _igst.text = _taxText(asDouble(j['igst']));
+    }
   }
+
+  static String _taxText(double v) => v == 0 ? '0' : v.toStringAsFixed(2);
+
+  /// Keeps the tax fields on the calculated amounts while the tax is automatic.
+  void _syncAutoTax(BillTotals t) {
+    if (_taxManual) return;
+    for (final (c, v) in [(_cgst, t.autoCgst), (_sgst, t.autoSgst), (_igst, t.autoIgst)]) {
+      final text = _taxText(v);
+      if (c.text != text) c.text = text;
+    }
+  }
+
+  void _onTaxEdited() => setState(() {
+    _taxManual = true;
+    _dirty = true;
+  });
+
+  /// "Auto": back to the calculated amounts (`tax_manual: false`).
+  void _resetTax() => setState(() {
+    _taxManual = false;
+    _dirty = true;
+  });
 
   @override
   void dispose() {
-    for (final c in [_discount, _freight, _vehicle, _transporter, _transporterId, _distance, _lrNo, _shipTo, _shipPin, _notes]) {
+    for (final c in [
+      _discount, _freight, _vehicle, _transporter, _transporterId, _distance, _lrNo, _shipTo, _shipPin, _notes, //
+      _cgst, _sgst, _igst,
+    ]) {
       c.dispose();
     }
     for (final i in _items) {
@@ -187,13 +217,17 @@ class _BillFormScreenState extends State<BillFormScreen> {
   void _touch() => setState(() => _dirty = true);
 
   BillTotals _totals(String companyState) => calculateBill(
-        items: _items.map((e) => e.toTaxLine()).toList(),
-        discount: parseNum(_discount.text),
-        freight: parseNum(_freight.text),
-        shipStateCode: _shipState,
-        partyStateCode: _party?.stateCode,
-        companyStateCode: companyState,
-      );
+    items: _items.map((e) => e.toTaxLine()).toList(),
+    discount: parseNum(_discount.text),
+    freight: parseNum(_freight.text),
+    shipStateCode: _shipState,
+    partyStateCode: _party?.stateCode,
+    companyStateCode: companyState,
+    taxManual: _taxManual,
+    cgst: parseNum(_cgst.text),
+    sgst: parseNum(_sgst.text),
+    igst: parseNum(_igst.text),
+  );
 
   Map<String, dynamic> _payload() {
     final p = _party;
@@ -222,6 +256,8 @@ class _BillFormScreenState extends State<BillFormScreen> {
       'lr_date': _lrDate == null ? null : Fmt.isoDate(_lrDate!),
       'discount': parseNum(_discount.text),
       'freight': parseNum(_freight.text),
+      'tax_manual': _taxManual,
+      if (_taxManual) ...{'cgst': parseNum(_cgst.text), 'sgst': parseNum(_sgst.text), 'igst': parseNum(_igst.text)},
       'notes': n(cleanMultiline(_notes.text)),
       'status': _status,
       'payment_status': _payment,
@@ -335,6 +371,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
     final totals = _totals(settings.companyStateCode);
+    _syncAutoTax(totals);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -350,8 +387,13 @@ class _BillFormScreenState extends State<BillFormScreen> {
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () async {
                   final drafts = context.read<DraftsService>();
-                  if (await confirm(context, 'Delete draft?', 'This draft is only on this phone and will be removed.',
-                      ok: 'Delete', destructive: true)) {
+                  if (await confirm(
+                    context,
+                    'Delete draft?',
+                    'This draft is only on this phone and will be removed.',
+                    ok: 'Delete',
+                    destructive: true,
+                  )) {
                     await drafts.remove(_clientRef);
                     if (mounted) Navigator.pop(this.context);
                   }
@@ -362,57 +404,68 @@ class _BillFormScreenState extends State<BillFormScreen> {
         body: Form(
           key: _form,
           onChanged: _touch,
-          child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 24), children: [
-            const SectionTitle('Customer'),
-            _partyCard(),
-            const SectionTitle('Bill'),
-            Row(children: [
-              Expanded(
-                child: _dateField('Bill date', _date, (d) => setState(() => _date = d ?? _date)),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            children: [
+              const SectionTitle('Customer'),
+              _partyCard(),
+              const SectionTitle('Bill'),
+              Row(
+                children: [
+                  Expanded(child: _dateField('Bill date', _date, (d) => setState(() => _date = d ?? _date))),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _payment,
+                      decoration: const InputDecoration(labelText: 'Payment'),
+                      items: const [
+                        DropdownMenuItem(value: 'unpaid', child: Text('Unpaid')),
+                        DropdownMenuItem(value: 'partial', child: Text('Part paid')),
+                        DropdownMenuItem(value: 'paid', child: Text('Paid')),
+                      ],
+                      onChanged: (v) => setState(() => _payment = v ?? 'unpaid'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _payment,
-                  decoration: const InputDecoration(labelText: 'Payment'),
-                  items: const [
-                    DropdownMenuItem(value: 'unpaid', child: Text('Unpaid')),
-                    DropdownMenuItem(value: 'partial', child: Text('Part paid')),
-                    DropdownMenuItem(value: 'paid', child: Text('Paid')),
-                  ],
-                  onChanged: (v) => setState(() => _payment = v ?? 'unpaid'),
-                ),
-              ),
-            ]),
-            SectionTitle('Items',
+              SectionTitle(
+                'Items',
                 trailing: TextButton.icon(
                   onPressed: () => setState(() => _items.add(_ItemRow())),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Add item'),
-                )),
-            for (var i = 0; i < _items.length; i++) _itemCard(i),
-            const SectionTitle('Charges'),
-            Row(children: [
-              Expanded(child: _numField(_discount, 'Discount (₹)')),
-              const SizedBox(width: 10),
-              Expanded(child: _numField(_freight, 'Freight (₹)')),
-            ]),
-            _transportSection(),
-            const SectionTitle('Notes'),
-            TextFormField(controller: _notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Notes (optional)')),
-            if (_isEdit || widget.draft != null || _status == 'draft') ...[
-              const SizedBox(height: 10),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Mark as draft on the website'),
-                subtitle: const Text('Draft bills cannot get an e-way bill'),
-                value: _status == 'draft',
-                onChanged: (v) => setState(() => _status = v ? 'draft' : 'final'),
+                ),
               ),
+              for (var i = 0; i < _items.length; i++) _itemCard(i),
+              const SectionTitle('Charges'),
+              Row(
+                children: [
+                  Expanded(child: _numField(_discount, 'Discount (₹)')),
+                  const SizedBox(width: 10),
+                  Expanded(child: _numField(_freight, 'Freight (₹)')),
+                ],
+              ),
+              _transportSection(),
+              const SectionTitle('Notes'),
+              TextFormField(
+                controller: _notes,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Notes (optional)'),
+              ),
+              if (_isEdit || widget.draft != null || _status == 'draft') ...[
+                const SizedBox(height: 10),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Mark as draft on the website'),
+                  subtitle: const Text('Draft bills cannot get an e-way bill'),
+                  value: _status == 'draft',
+                  onChanged: (v) => setState(() => _status = v ? 'draft' : 'final'),
+                ),
+              ],
+              const SectionTitle('Total'),
+              _totalsCard(totals),
             ],
-            const SectionTitle('Total'),
-            _totalsCard(totals),
-          ]),
+          ),
         ),
         bottomNavigationBar: _actions(),
       ),
@@ -420,51 +473,67 @@ class _BillFormScreenState extends State<BillFormScreen> {
   }
 
   Widget _actions() => SafeArea(
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: AppColors.line))),
-          child: _isEdit
-              ? FilledButton.icon(
-                  onPressed: _saving ? null : _update,
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Update bill'),
-                )
-              : Row(children: [
-                  Expanded(
-                    flex: 2,
-                    child: OutlinedButton.icon(
-                      onPressed: _saving ? null : () => _saveDraft(),
-                      icon: const Icon(Icons.save_outlined),
-                      label: const Text('Save draft'),
-                    ),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        boxShadow: [BoxShadow(color: Color(0x141E3D34), blurRadius: 20, offset: Offset(0, -4))],
+      ),
+      child: _isEdit
+          ? FilledButton.icon(
+              onPressed: _saving ? null : _update,
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('Update bill'),
+            )
+          : Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton.icon(
+                    onPressed: _saving ? null : () => _saveDraft(),
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text('Save draft'),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 3,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: AppColors.gold, minimumSize: const Size(48, 52)),
-                      onPressed: _saving ? null : _send,
-                      icon: _saving
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.cloud_upload_outlined),
-                      label: const Text('Send to Website'),
-                    ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 3,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
+                    onPressed: _saving ? null : _send,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.cloud_upload_outlined),
+                    label: const Text('Send to Website'),
                   ),
-                ]),
-        ),
-      );
+                ),
+              ],
+            ),
+    ),
+  );
 
   Widget _partyCard() {
     final p = _party;
     if (p == null) {
       return Panel(
         onTap: _choosePartyFor,
-        child: const Row(children: [
-          Icon(Icons.person_add_alt_1_outlined, color: AppColors.indigo),
-          SizedBox(width: 12),
-          Expanded(child: Text('Select customer / ગ્રાહક પસંદ કરો', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.indigo))),
-          Icon(Icons.chevron_right),
-        ]),
+        child: const Row(
+          children: [
+            IconTile(Icons.person_add_alt_1_outlined, size: 42),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Select customer / ગ્રાહક પસંદ કરો',
+                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.sage),
+              ),
+            ),
+            Icon(Icons.chevron_right),
+          ],
+        ),
       );
     }
     final details = [
@@ -474,17 +543,31 @@ class _BillFormScreenState extends State<BillFormScreen> {
     ].where((e) => e.isNotEmpty).join(' · ');
     return Panel(
       onTap: _choosePartyFor,
-      child: Row(children: [
-        const CircleAvatar(backgroundColor: AppColors.linen, child: Icon(Icons.person, color: AppColors.indigo)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            BilingualOptionText(p.label),
-            if (details.isNotEmpty) Text(details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-          ]),
-        ),
-        const Text('Change', style: TextStyle(color: AppColors.indigo, fontWeight: FontWeight.w600)),
-      ]),
+      child: Row(
+        children: [
+          const IconTile(Icons.person_outline, size: 42),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BilingualOptionText(p.label),
+                if (details.isNotEmpty)
+                  Text(
+                    details,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+                  ),
+              ],
+            ),
+          ),
+          const Text(
+            'Change',
+            style: TextStyle(color: AppColors.sage, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
     );
   }
 
@@ -492,246 +575,361 @@ class _BillFormScreenState extends State<BillFormScreen> {
     final row = _items[index];
     final amount = r2(parseNum(row.qty.text) * parseNum(row.rate.text));
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Panel(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
-        child: Column(children: [
-          Row(children: [
-            CircleAvatar(
-              radius: 12,
-              backgroundColor: AppColors.indigo,
-              child: Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => _chooseProduct(row),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: row.hasProduct ? AppColors.cotton : AppColors.linen,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.line),
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 14),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 12,
+                  backgroundColor: AppColors.sage,
+                  child: Text(
+                    '${index + 1}',
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
                   ),
-                  child: Row(children: [
-                    Expanded(
-                      child: row.hasProduct
-                          ? BilingualOptionText(row.label)
-                          : const Text('Select product / ઉત્પાદન', style: TextStyle(color: AppColors.indigo, fontWeight: FontWeight.w600)),
-                    ),
-                    const Icon(Icons.arrow_drop_down, color: AppColors.indigo),
-                  ]),
                 ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.field),
+                    onTap: () => _chooseProduct(row),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      decoration: BoxDecoration(
+                        color: row.hasProduct ? AppColors.cloud : AppColors.mist,
+                        borderRadius: BorderRadius.circular(AppRadius.field),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: row.hasProduct
+                                ? BilingualOptionText(row.label)
+                                : const Text(
+                                    'Select product / ઉત્પાદન',
+                                    style: TextStyle(color: AppColors.sage, fontWeight: FontWeight.w600),
+                                  ),
+                          ),
+                          const Icon(Icons.arrow_drop_down, color: AppColors.sage),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove item',
+                  icon: const Icon(Icons.close, color: AppColors.muted),
+                  onPressed: _items.length == 1
+                      ? null
+                      : () => setState(() {
+                          _items.removeAt(index).dispose();
+                          _dirty = true;
+                        }),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Row(
+                children: [
+                  Expanded(child: _numField(row.qty, 'Qty (${row.unit})')),
+                  const SizedBox(width: 10),
+                  Expanded(child: _numField(row.rate, 'Rate ₹')),
+                ],
               ),
             ),
-            IconButton(
-              tooltip: 'Remove item',
-              icon: const Icon(Icons.close, color: AppColors.muted),
-              onPressed: _items.length == 1
-                  ? null
-                  : () => setState(() {
-                        _items.removeAt(index).dispose();
-                        _dirty = true;
-                      }),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                DropdownButton<String>(
+                  value: productUnits.contains(row.unit) ? row.unit : null,
+                  hint: Text(row.unit),
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final u in productUnits)
+                      DropdownMenuItem(
+                        value: u,
+                        child: Text(u, style: const TextStyle(fontSize: 13)),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    row.unit = v ?? row.unit;
+                    _dirty = true;
+                  }),
+                ),
+                const Spacer(),
+                const Text('Amount  ', style: TextStyle(color: AppColors.muted)),
+                Text(
+                  Fmt.money(amount),
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink),
+                ),
+                const SizedBox(width: 6),
+              ],
             ),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(flex: 2, child: _numField(row.bags, 'Bags', decimals: false)),
-            const SizedBox(width: 8),
-            Expanded(flex: 3, child: _numField(row.qty, 'Qty (${row.unit})')),
-            const SizedBox(width: 8),
-            Expanded(flex: 3, child: _numField(row.rate, 'Rate ₹')),
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            DropdownButton<String>(
-              value: productUnits.contains(row.unit) ? row.unit : null,
-              hint: Text(row.unit),
-              isDense: true,
-              underline: const SizedBox.shrink(),
-              items: [for (final u in productUnits) DropdownMenuItem(value: u, child: Text(u, style: const TextStyle(fontSize: 13)))],
-              onChanged: (v) => setState(() {
-                row.unit = v ?? row.unit;
-                _dirty = true;
-              }),
-            ),
-            const Spacer(),
-            const Text('Amount  ', style: TextStyle(color: AppColors.muted)),
-            Text(Fmt.money(amount), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.indigo)),
-            const SizedBox(width: 6),
-          ]),
-        ]),
+          ],
+        ),
       ),
     );
   }
 
   Widget _transportSection() => Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Panel(
-            padding: EdgeInsets.zero,
-            child: ExpansionTile(
-              initiallyExpanded: _vehicle.text.isNotEmpty || _transporter.text.isNotEmpty || _shipTo.text.isNotEmpty,
-              leading: const Icon(Icons.local_shipping_outlined, color: AppColors.indigo),
-              title: const Text('Transport & e-way details', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text(
-                _vehicle.text.isEmpty ? 'Vehicle, transporter, LR, ship-to' : _vehicle.text.toUpperCase(),
-                style: const TextStyle(fontSize: 12, color: AppColors.muted),
-              ),
-              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+    child: Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Panel(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          initiallyExpanded: _vehicle.text.isNotEmpty || _transporter.text.isNotEmpty || _shipTo.text.isNotEmpty,
+          leading: const Icon(Icons.local_shipping_outlined, color: AppColors.sage),
+          title: const Text('Transport & e-way details', style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(
+            _vehicle.text.isEmpty ? 'Vehicle, transporter, LR, ship-to' : _vehicle.text.toUpperCase(),
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+          children: [
+            TextFormField(
+              controller: _vehicle,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+                TextInputFormatter.withFunction((o, n) => n.copyWith(text: n.text.toUpperCase())),
+              ],
+              decoration: const InputDecoration(labelText: 'Vehicle no.', hintText: 'GJ09AB1234'),
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _transporter,
+              decoration: const InputDecoration(labelText: 'Transporter name'),
+            ),
+            const SizedBox(height: 10),
+            Row(
               children: [
-                TextFormField(
-                  controller: _vehicle,
-                  textCapitalization: TextCapitalization.characters,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
-                    TextInputFormatter.withFunction((o, n) => n.copyWith(text: n.text.toUpperCase())),
-                  ],
-                  decoration: const InputDecoration(labelText: 'Vehicle no.', hintText: 'GJ09AB1234'),
+                Expanded(
+                  child: TextFormField(
+                    controller: _transporterId,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(labelText: 'Transporter ID (GSTIN)'),
+                  ),
                 ),
-                const SizedBox(height: 10),
-                TextFormField(controller: _transporter, decoration: const InputDecoration(labelText: 'Transporter name')),
-                const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _transporterId,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: const InputDecoration(labelText: 'Transporter ID (GSTIN)'),
-                    ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: transportModes.containsKey(_mode) ? _mode : '1',
+                    decoration: const InputDecoration(labelText: 'Mode'),
+                    items: [for (final e in transportModes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                    onChanged: (v) => setState(() => _mode = v ?? '1'),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: transportModes.containsKey(_mode) ? _mode : '1',
-                      decoration: const InputDecoration(labelText: 'Mode'),
-                      items: [for (final e in transportModes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-                      onChanged: (v) => setState(() => _mode = v ?? '1'),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(child: _numField(_distance, 'Distance (km)', decimals: false, helper: '0 = auto by PIN')),
-                  const SizedBox(width: 10),
-                  Expanded(child: TextFormField(controller: _lrNo, decoration: const InputDecoration(labelText: 'LR no.'))),
-                ]),
-                const SizedBox(height: 10),
-                _dateField('LR date', _lrDate, (d) => setState(() => _lrDate = d), optional: true),
-                const SizedBox(height: 16),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Ship to (leave empty if same as customer)', style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
                 ),
-                const SizedBox(height: 8),
-                TextFormField(controller: _shipTo, maxLines: 2, decoration: const InputDecoration(labelText: 'Ship-to address')),
-                const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _shipPin,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                      decoration: const InputDecoration(labelText: 'Ship-to PIN'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _shipState,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Ship-to state'),
-                      items: [
-                        const DropdownMenuItem(value: '', child: Text('Same as customer')),
-                        for (final e in gstStates.entries)
-                          DropdownMenuItem(value: e.key, child: Text('${e.value} (${e.key})', overflow: TextOverflow.ellipsis)),
-                      ],
-                      onChanged: (v) => setState(() => _shipState = v ?? ''),
-                    ),
-                  ),
-                ]),
               ],
             ),
-          ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _numField(_distance, 'Distance (km)', decimals: false, helper: '0 = auto by PIN')),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextFormField(
+                    controller: _lrNo,
+                    decoration: const InputDecoration(labelText: 'LR no.'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _dateField('LR date', _lrDate, (d) => setState(() => _lrDate = d), optional: true),
+            const SizedBox(height: 16),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Ship to (leave empty if same as customer)', style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _shipTo,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Ship-to address'),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _shipPin,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                    decoration: const InputDecoration(labelText: 'Ship-to PIN'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _shipState,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Ship-to state'),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('Same as customer')),
+                      for (final e in gstStates.entries)
+                        DropdownMenuItem(
+                          value: e.key,
+                          child: Text('${e.value} (${e.key})', overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _shipState = v ?? ''),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _totalsCard(BillTotals t) {
     final rates = _items.where((i) => i.hasProduct && i.gstRate > 0).map((i) => i.gstRate).toSet();
     final single = rates.length == 1 ? rates.first : null;
-    String withRate(String n, double? r) => r == null ? n : '$n @ ${Fmt.rate(r)}%';
     final pos = placeOfSupply(
-        shipStateCode: _shipState, partyStateCode: _party?.stateCode, companyStateCode: context.read<SettingsService>().companyStateCode);
+      shipStateCode: _shipState,
+      partyStateCode: _party?.stateCode,
+      companyStateCode: context.read<SettingsService>().companyStateCode,
+    );
+    final autoTax = r2(t.autoCgst + t.autoSgst + t.autoIgst);
+    final rateHint = single == null ? '' : ' · items @ ${Fmt.rate(single)}%';
     return Panel(
-      child: Column(children: [
-        InfoRow('Sub total', Fmt.money(t.subtotal)),
-        if (t.discount > 0) InfoRow('Discount', '− ${Fmt.money(t.discount)}'),
-        if (t.freight > 0) InfoRow('Freight', Fmt.money(t.freight)),
-        const Divider(height: 16),
-        InfoRow(t.tax > 0 ? 'Taxable value' : 'Net value', Fmt.money(t.taxableValue), strong: true),
-        // Zero tax rows are hidden, as on the bill.
-        if (t.cgst > 0) InfoRow(withRate('CGST', single == null ? null : single / 2), Fmt.money(t.cgst)),
-        if (t.sgst > 0) InfoRow(withRate('SGST', single == null ? null : single / 2), Fmt.money(t.sgst)),
-        if (t.igst > 0) InfoRow(withRate('IGST', single), Fmt.money(t.igst)),
-        if (t.roundOff != 0) InfoRow('Round off', Fmt.signed(t.roundOff)),
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(12)),
-          child: Row(children: [
-            const Text('GRAND TOTAL', style: TextStyle(color: Colors.white, letterSpacing: 1.5, fontWeight: FontWeight.w600, fontSize: 12)),
-            const Spacer(),
-            Text(Fmt.money(t.total), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 20)),
-          ]),
-        ),
-        if (t.error != null) ...[
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InfoRow('Sub total', Fmt.money(t.subtotal)),
+          if (t.discount > 0) InfoRow('Discount', '− ${Fmt.money(t.discount)}'),
+          if (t.freight > 0) InfoRow('Freight', Fmt.money(t.freight)),
+          const Divider(height: 18),
+          InfoRow(t.tax > 0 ? 'Taxable value' : 'Net value', Fmt.money(t.taxableValue), strong: true),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Text('GST amounts', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(width: 8),
+              if (_taxManual) const Pill('Manual', icon: Icons.edit_outlined),
+              const Spacer(),
+              if (_taxManual)
+                TextButton.icon(
+                  key: const ValueKey('tax-auto'),
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  onPressed: _resetTax,
+                  icon: const Icon(Icons.autorenew, size: 18),
+                  label: const Text('Auto'),
+                ),
+            ],
+          ),
           const SizedBox(height: 8),
-          Text(t.error!, style: const TextStyle(color: AppColors.rose)),
-        ],
-        if (t.tax > 0 && pos.isNotEmpty) ...[
+          Row(
+            children: [
+              Expanded(child: _taxField(_cgst, 'CGST ₹', 'tax-cgst')),
+              const SizedBox(width: 8),
+              Expanded(child: _taxField(_sgst, 'SGST ₹', 'tax-sgst')),
+              const SizedBox(width: 8),
+              Expanded(child: _taxField(_igst, 'IGST ₹', 'tax-igst')),
+            ],
+          ),
           const SizedBox(height: 8),
-          Text('Place of supply: ${stateLabel(pos)} · ${t.isIgst ? 'IGST (inter-state)' : 'CGST + SGST'}',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          Text(
+            'Effective GST ${Fmt.rate(t.effectiveRate)}%'
+            '${_taxManual ? ' · calculated ${Fmt.money(autoTax)}' : rateHint}',
+            key: const ValueKey('tax-effective'),
+            style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+          ),
+          if (t.roundOff != 0) ...[const SizedBox(height: 6), InfoRow('Round off', Fmt.signed(t.roundOff))],
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: BoxDecoration(gradient: AppColors.gradient, borderRadius: BorderRadius.circular(16)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Grand total${t.tax > 0 ? ' · incl. GST ${Fmt.money(t.tax)}' : ''}',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.92), fontWeight: FontWeight.w600, fontSize: 12.5),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  Fmt.money(t.total),
+                  key: const ValueKey('grand-total'),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 26, letterSpacing: -0.5),
+                ),
+              ],
+            ),
+          ),
+          if (t.error != null) ...[const SizedBox(height: 8), Text(t.error!, style: const TextStyle(color: AppColors.rose))],
+          if (pos.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Place of supply: ${stateLabel(pos)} · ${t.isIgst ? 'IGST (inter-state)' : 'CGST + SGST'}',
+              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 4),
+          Text(
+            _taxManual
+                ? 'GST typed by hand — the website keeps these amounts and recalculates the total.'
+                : 'Preview — the website calculates the final amounts.',
+            style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
+          ),
         ],
-        const SizedBox(height: 4),
-        const Text('Preview — the website calculates the final amounts.', style: TextStyle(color: AppColors.muted, fontSize: 11.5)),
-      ]),
+      ),
     );
   }
 
+  Widget _taxField(TextEditingController c, String label, String key) => TextFormField(
+    key: ValueKey(key),
+    controller: c,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+    style: TextStyle(fontWeight: FontWeight.w700, color: _taxManual ? AppColors.ink : AppColors.forest),
+    decoration: InputDecoration(
+      labelText: label,
+      fillColor: _taxManual ? AppColors.sandLight.withValues(alpha: 0.55) : AppColors.cloud,
+    ),
+    onTap: () {
+      // Select the value so typing replaces it.
+      c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
+    },
+    onChanged: (_) => _onTaxEdited(),
+  );
+
   Widget _numField(TextEditingController c, String label, {bool decimals = true, String? helper}) => TextFormField(
-        controller: c,
-        keyboardType: TextInputType.numberWithOptions(decimal: decimals),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(decimals ? r'[0-9.,]' : r'[0-9]'))],
-        decoration: InputDecoration(labelText: label, helperText: helper),
-        onChanged: (_) => setState(() {}),
-      );
+    controller: c,
+    keyboardType: TextInputType.numberWithOptions(decimal: decimals),
+    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(decimals ? r'[0-9.,]' : r'[0-9]'))],
+    decoration: InputDecoration(labelText: label, helperText: helper),
+    onChanged: (_) => setState(() {}),
+  );
 
   Widget _dateField(String label, DateTime? value, void Function(DateTime?) onPick, {bool optional = false}) => InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () async {
-          final d = await showDatePicker(
-            context: context,
-            initialDate: value ?? DateTime.now(),
-            firstDate: DateTime(2020),
-            lastDate: DateTime(DateTime.now().year + 1, 12, 31),
-          );
-          if (d != null) {
-            onPick(d);
-            _touch();
-          }
-        },
-        child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: label,
-            suffixIcon: optional && value != null
-                ? IconButton(icon: const Icon(Icons.close, size: 18), onPressed: () => onPick(null))
-                : const Icon(Icons.calendar_today, size: 18),
-          ),
-          child: Text(value == null ? '—' : Fmt.dateOf(value)),
-        ),
+    borderRadius: BorderRadius.circular(12),
+    onTap: () async {
+      final d = await showDatePicker(
+        context: context,
+        initialDate: value ?? DateTime.now(),
+        firstDate: DateTime(2020),
+        lastDate: DateTime(DateTime.now().year + 1, 12, 31),
       );
+      if (d != null) {
+        onPick(d);
+        _touch();
+      }
+    },
+    child: InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        suffixIcon: optional && value != null
+            ? IconButton(icon: const Icon(Icons.close, size: 18), onPressed: () => onPick(null))
+            : const Icon(Icons.calendar_today, size: 18),
+      ),
+      child: Text(value == null ? '—' : Fmt.dateOf(value)),
+    ),
+  );
 }

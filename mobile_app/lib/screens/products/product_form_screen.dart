@@ -176,7 +176,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Show on website'),
             value: _visible,
-            activeThumbColor: AppColors.gold,
+            activeThumbColor: AppColors.sand,
             onChanged: (v) => setState(() => _visible = v),
           ),
           TextFormField(

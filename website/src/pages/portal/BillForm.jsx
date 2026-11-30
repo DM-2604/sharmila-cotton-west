@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useApi } from '../../lib/useApi.js';
 import { calculateBill } from '../../lib/billCalc.js';
-import { money, inr, signed, todayIso } from '../../lib/format.js';
+import { money, inr, signed, todayIso, r2 } from '../../lib/format.js';
 import { STATES, UNITS, TRANSPORT_MODES, stateLabel, stateName } from '../../lib/states.js';
 import { biLabel, isGujarati } from '../../lib/text.js';
 import Combo from '../../components/Combo.jsx';
@@ -11,16 +11,31 @@ import PartyForm from '../../components/PartyForm.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
+import { PageHead } from './ui.jsx';
 
 let rowKey = 1;
-const newRow = () => ({ key: rowKey++, product_id: null, product_text: '', description: '', description_gu: '', hsn: '', gst_rate: 0, bags: '', qty: '', unit: 'KGS', rate: '' });
+const newRow = () => ({ key: rowKey++, product_id: null, product_text: '', description: '', description_gu: '', hsn: '', gst_rate: 0, qty: '', unit: 'KGS', rate: '' });
 const EMPTY = { bill_date: todayIso(), party_id: null, party_name: '', party_name_gu: '', party_gstin: '', party_address: '', party_city: '', party_state: '',
   party_state_code: '', party_pincode: '', party_phone: '', ship_to: '', ship_pincode: '', ship_state_code: '', vehicle_no: '', transporter_name: '',
   transporter_id: '', transport_mode: '1', distance_km: '', lr_no: '', lr_date: '', discount: '', freight: '', notes: '', payment_status: 'unpaid' };
+const NO_TAX = { cgst: '', sgst: '', igst: '' };
 const partyLabel = p => biLabel(p.name_gu, p.name);
 const productLabel = p => biLabel(p.name_gu, p.name);
 const remoteParties = q => api('/api/parties', { query: { q } });
 const remoteProducts = q => api('/api/products', { query: { q } });
+const fix2 = n => (Number(n) || 0).toFixed(2);
+
+function Section({ icon, title, sub, action, children }) {
+  return (
+    <section className="card">
+      <div className="card-title">
+        <div className="sec-head"><span className="sec-ic"><Icon name={icon} size={19} /></span><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div></div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default function BillForm() {
   const { id } = useParams();
@@ -41,6 +56,9 @@ export default function BillForm() {
   const [errs, setErrs] = useState([]);
   const [busy, setBusy] = useState('');
   const [showTransport, setShowTransport] = useState(true);
+  // Tax override: when taxManual is true the typed amounts (taxIn) are sent and used for the totals.
+  const [taxManual, setTaxManual] = useState(false);
+  const [taxIn, setTaxIn] = useState(NO_TAX);
 
   useEffect(() => {
     if (!editing) return;
@@ -52,7 +70,10 @@ export default function BillForm() {
       setPartyText(biLabel(b.party_name_gu, b.party_name));
       setRows(b.items.map(it => ({ key: rowKey++, product_id: it.product_id, product_text: biLabel(it.description_gu, it.description),
         description: it.description || '', description_gu: it.description_gu || '', hsn: it.hsn || '', gst_rate: it.gst_rate || 0,
-        bags: it.bags || '', qty: it.qty, unit: it.unit || 'KGS', rate: it.rate })));
+        qty: it.qty, unit: it.unit || 'KGS', rate: it.rate })));
+      const manual = !!Number(b.tax_manual);
+      setTaxManual(manual);
+      setTaxIn(manual ? { cgst: fix2(b.cgst), sgst: fix2(b.sgst), igst: fix2(b.igst) } : NO_TAX);
     }).catch(e => setLoadErr(e.message));
   }, [editing, id]);
 
@@ -70,9 +91,18 @@ export default function BillForm() {
     : { product_text: text, product_id: null, description: text, description_gu: '', hsn: '', gst_rate: 0 });
 
   const companyState = settings.data?.state_code || '24';
-  const calc = useMemo(() => calculateBill({ ...f, items: rows.map(r => ({ ...r, description: r.description || r.description_gu })) }, companyState), [f, rows, companyState]);
-  const tax = calc.cgst + calc.sgst + calc.igst;
+  const calc = useMemo(() => calculateBill({ ...f, items: rows.map(r => ({ ...r, description: r.description || r.description_gu })),
+    tax_manual: taxManual, ...taxIn }, companyState), [f, rows, companyState, taxManual, taxIn]);
   const lineAmount = r => (Number(r.qty) || 0) * (Number(r.rate) || 0);
+  const taxShown = taxManual ? taxIn : { cgst: fix2(calc.auto_cgst), sgst: fix2(calc.auto_sgst), igst: fix2(calc.auto_igst) };
+  const autoOf = k => calc[`auto_${k}`];
+  const editTax = k => e => {
+    const v = e.target.value;
+    setTaxIn(cur => ({ ...(taxManual ? cur : { cgst: fix2(calc.auto_cgst), sgst: fix2(calc.auto_sgst), igst: fix2(calc.auto_igst) }), [k]: v }));
+    setTaxManual(true);
+  };
+  const resetTax = () => { setTaxManual(false); setTaxIn(NO_TAX); };
+  const hasTax = calc.tax > 0 || calc.auto_tax > 0 || taxManual;
 
   async function save(status) {
     const e = [...calc.errors];
@@ -82,9 +112,11 @@ export default function BillForm() {
     setErrs(e); if (e.length) return window.scrollTo({ top: 0, behavior: 'smooth' });
     setBusy(status);
     const body = { ...f, status, distance_km: Number(f.distance_km) || 0, discount: Number(f.discount) || 0, freight: Number(f.freight) || 0,
+      tax_manual: taxManual,
+      ...(taxManual ? { cgst: r2(Number(taxIn.cgst) || 0), sgst: r2(Number(taxIn.sgst) || 0), igst: r2(Number(taxIn.igst) || 0) } : {}),
       items: rows.filter(r => (r.description || r.description_gu) && Number(r.qty) > 0).map(r => ({
         product_id: r.product_id || null, description: r.description, description_gu: r.description_gu, hsn: r.hsn || '', gst_rate: Number(r.gst_rate) || 0,
-        bags: Number(r.bags) || 0, qty: Number(r.qty) || 0, unit: r.unit, rate: Number(r.rate) || 0 })) };
+        qty: Number(r.qty) || 0, unit: r.unit, rate: Number(r.rate) || 0 })) };
     if (!editing) body.source = 'web';
     try {
       const b = editing ? await api(`/api/bills/${id}`, { method: 'PUT', body }) : await api('/api/bills', { method: 'POST', body });
@@ -98,15 +130,17 @@ export default function BillForm() {
 
   return (
     <>
-      <div className="page-title"><h1>{editing ? `Edit bill ${billNo}` : 'New bill'}</h1>
-        <div className="actions"><Link className="btn btn-ghost btn-sm" to={editing ? `/portal/bills/${id}` : '/portal/bills'}>Cancel</Link></div></div>
+      <PageHead eyebrow={<><Link to="/portal/bills">Bills</Link><Icon name="right" size={13} />{editing ? 'Edit' : 'New'}</>}
+        title={editing ? `Edit bill ${billNo}` : 'New bill'} sub={editing ? 'Changes are recalculated by the server when you save.' : 'Pick a customer, add items and save. Totals update as you type.'}>
+        <Link className="btn btn-ghost btn-sm" to={editing ? `/portal/bills/${id}` : '/portal/bills'}>Cancel</Link>
+        <button className="btn btn-primary btn-sm" onClick={() => save('final')} disabled={!!busy}><Icon name="check" size={16} /> {busy === 'final' ? 'Saving…' : 'Save as final'}</button>
+      </PageHead>
       {errs.length > 0 && <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}><b>Please fix the following:</b><ul>{errs.map(x => <li key={x}>{x}</li>)}</ul></div>}
       <div className="bill-editor">
         <div>
-          <section className="card">
-            <h2>Customer</h2>
+          <Section icon="user" title="Customer" sub="Search in Gujarati or English">
             <div className="form-grid-4">
-              <div className="field span-2"><label className="label" htmlFor="party-combo">Customer * <span className="muted" style={{ fontWeight: 400 }}>(search in Gujarati or English)</span></label>
+              <div className="field span-2"><label className="label" htmlFor="party-combo">Customer *</label>
                 <Combo inputId="party-combo" items={parties.data} text={partyText} remote={remoteParties}
                   onText={t => { setPartyText(t); setF(s => ({ ...s, party_id: null })); }} onSelect={pickParty}
                   getLabel={partyLabel} getMeta={p => p.city} getSearch={p => `${p.gstin || ''} ${p.phone || ''}`}
@@ -125,47 +159,45 @@ export default function BillForm() {
                 <label className="field"><span>Phone</span><input value={f.party_phone} onChange={set('party_phone')} /></label>
               </>}
             </div>
-          </section>
+          </Section>
 
-          <section className="card">
-            <div className="card-title"><h2>Items</h2><button type="button" className="btn btn-ghost btn-sm" onClick={() => setRows(r => [...r, newRow()])}><Icon name="plus" size={16} /> Add item</button></div>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="items-table">
-                <thead><tr><th style={{ width: 30 }}>#</th><th style={{ minWidth: 260 }}>Product / description</th><th style={{ width: 70 }}>Bags</th><th style={{ width: 100 }}>Qty</th><th style={{ width: 92 }}>Unit</th><th style={{ width: 100 }}>Rate (₹)</th><th className="num" style={{ width: 110 }}>Amount (₹)</th><th style={{ width: 40 }} /></tr></thead>
-                <tbody>
-                  {rows.map((r, i) => (
-                    <tr key={r.key}>
-                      <td className="amt">{i + 1}</td>
-                      <td>
-                        <Combo items={products.data} text={r.product_text} remote={remoteProducts} ariaLabel={`Product for item ${i + 1}`}
-                          onText={t => typeProduct(r.key, t)} onSelect={p => pickProduct(r.key, p)} getLabel={productLabel} getMeta={p => p.category}
-                          getSearch={p => p.hsn} placeholder="Search product (ગુજરાતી / English)" />
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 6 }}>
-                          <input lang="gu" aria-label={`Gujarati description, item ${i + 1}`} placeholder="વર્ણન (ગુજરાતી)" value={r.description_gu} onChange={e => setRow(r.key, { description_gu: e.target.value })} />
-                          <input lang="en" aria-label={`English description, item ${i + 1}`} placeholder="Description (English)" value={r.description} onChange={e => setRow(r.key, { description: e.target.value })} />
-                        </div>
-                      </td>
-                      <td><input type="number" min="0" step="1" inputMode="numeric" value={r.bags} onChange={e => setRow(r.key, { bags: e.target.value })} aria-label={`Bags, item ${i + 1}`} /></td>
-                      <td><input type="number" min="0" step="0.001" inputMode="decimal" value={r.qty} onChange={e => setRow(r.key, { qty: e.target.value })} aria-label={`Quantity, item ${i + 1}`} /></td>
-                      <td><select value={r.unit} onChange={e => setRow(r.key, { unit: e.target.value })} aria-label={`Unit, item ${i + 1}`}>{[...new Set([...UNITS, r.unit])].map(u => <option key={u}>{u}</option>)}</select></td>
-                      <td><input type="number" min="0" step="0.01" inputMode="decimal" value={r.rate} onChange={e => setRow(r.key, { rate: e.target.value })} aria-label={`Rate, item ${i + 1}`} /></td>
-                      <td className="num amt">{money(lineAmount(r))}</td>
-                      <td><button type="button" className="icon-btn" onClick={() => setRows(rs => (rs.length > 1 ? rs.filter(x => x.key !== r.key) : [newRow()]))} aria-label={`Remove item ${i + 1}`}><Icon name="trash" size={18} /></button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <Section icon="box" title="Items" sub="Gujarati and English descriptions are printed as set in Settings"
+            action={<button type="button" className="btn btn-soft btn-sm" onClick={() => setRows(r => [...r, newRow()])}><Icon name="plus" size={16} /> Add item</button>}>
+            <div className="items-grid" role="table" aria-label="Bill items">
+              <div className="item-row head" role="row">
+                <span role="columnheader">#</span><span role="columnheader">Product / description</span><span role="columnheader">Qty</span><span role="columnheader">Unit</span>
+                <span role="columnheader">Rate (₹)</span><span role="columnheader" className="num-cell">Amount (₹)</span><span />
+              </div>
+              {rows.map((r, i) => (
+                <div className="item-row" role="row" key={r.key}>
+                  <div className="c-idx"><span className="idx">{i + 1}</span></div>
+                  <div className="c-prod">
+                    <Combo items={products.data} text={r.product_text} remote={remoteProducts} ariaLabel={`Product for item ${i + 1}`}
+                      onText={t => typeProduct(r.key, t)} onSelect={p => pickProduct(r.key, p)} getLabel={productLabel} getMeta={p => p.category}
+                      getSearch={p => p.hsn} placeholder="Search product (ગુજરાતી / English)" />
+                    <div className="desc2">
+                      <input lang="gu" aria-label={`Gujarati description, item ${i + 1}`} placeholder="વર્ણન (ગુજરાતી)" value={r.description_gu} onChange={e => setRow(r.key, { description_gu: e.target.value })} />
+                      <input lang="en" aria-label={`English description, item ${i + 1}`} placeholder="Description (English)" value={r.description} onChange={e => setRow(r.key, { description: e.target.value })} />
+                    </div>
+                  </div>
+                  <div><span className="ml">Qty</span><input type="number" min="0" step="0.001" inputMode="decimal" value={r.qty} onChange={e => setRow(r.key, { qty: e.target.value })} aria-label={`Quantity, item ${i + 1}`} /></div>
+                  <div><span className="ml">Unit</span><select value={r.unit} onChange={e => setRow(r.key, { unit: e.target.value })} aria-label={`Unit, item ${i + 1}`}>{[...new Set([...UNITS, r.unit])].map(u => <option key={u}>{u}</option>)}</select></div>
+                  <div><span className="ml">Rate (₹)</span><input type="number" min="0" step="0.01" inputMode="decimal" value={r.rate} onChange={e => setRow(r.key, { rate: e.target.value })} aria-label={`Rate, item ${i + 1}`} /></div>
+                  <div className="c-amt"><span className="ml">Amount</span><div className="amt">{money(lineAmount(r))}</div></div>
+                  <div className="c-del"><button type="button" className="icon-btn" onClick={() => setRows(rs => (rs.length > 1 ? rs.filter(x => x.key !== r.key) : [newRow()]))} aria-label={`Remove item ${i + 1}`}><Icon name="trash" size={18} /></button></div>
+                </div>
+              ))}
+              <div className="add-row"><button type="button" onClick={() => setRows(r => [...r, newRow()])}><Icon name="plus" size={16} /> Add another item</button></div>
             </div>
-            <div className="form-grid-4" style={{ marginTop: 14 }}>
+            <div className="extra-grid">
               <label className="field"><span>Discount (₹)</span><input type="number" min="0" step="0.01" value={f.discount} onChange={set('discount')} inputMode="decimal" /></label>
               <label className="field"><span>Freight (₹)</span><input type="number" min="0" step="0.01" value={f.freight} onChange={set('freight')} inputMode="decimal" /></label>
-              <label className="field span-2"><span>Notes (printed on bill)</span><input value={f.notes} onChange={set('notes')} /></label>
+              <label className="field wide"><span>Notes (printed on bill)</span><input value={f.notes} onChange={set('notes')} /></label>
             </div>
-          </section>
+          </Section>
 
-          <section className="card">
-            <div className="card-title"><h2>Transport &amp; shipping</h2>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowTransport(v => !v)} aria-expanded={showTransport}>{showTransport ? 'Hide' : 'Show'}</button></div>
+          <Section icon="truck" title="Transport & shipping" sub="Needed for the e-way bill"
+            action={<button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowTransport(v => !v)} aria-expanded={showTransport}>{showTransport ? 'Hide' : 'Show'}</button>}>
             {showTransport && (
               <div className="form-grid-4">
                 <label className="field"><span>Vehicle no.</span><input value={f.vehicle_no} onChange={e => setF(s => ({ ...s, vehicle_no: e.target.value.toUpperCase() }))} placeholder="GJ09AB1234" /></label>
@@ -182,29 +214,57 @@ export default function BillForm() {
                   <option value="">Same as customer</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></label>
               </div>
             )}
-          </section>
+          </Section>
         </div>
 
         <aside className="card preview" aria-label="Bill total preview">
-          <h2>{tax > 0 ? 'Tax invoice' : 'Invoice'} preview</h2>
-          <div className="pos">Place of supply: <b>{stateLabel(calc.pos) || '—'}</b><br />
-            {tax > 0 ? (calc.is_igst ? 'Inter-state: IGST applies' : 'Intra-state: CGST + SGST apply') : 'No GST on these items'}</div>
-          <div className="row"><span>Sub total</span><span className="num">{money(calc.subtotal)}</span></div>
-          <div className="row"><span>Discount</span><span className="num">{money(calc.discount)}</span></div>
-          <div className="row"><span>Freight</span><span className="num">{money(calc.freight)}</span></div>
-          <div className="row sep"><span>{tax > 0 ? 'Taxable value' : 'Net value'}</span><span className="num">{money(calc.taxable_value)}</span></div>
-          {tax > 0 && (calc.is_igst
-            ? <div className="row"><span>IGST</span><span className="num">{money(calc.igst)}</span></div>
-            : <><div className="row"><span>CGST</span><span className="num">{money(calc.cgst)}</span></div><div className="row"><span>SGST</span><span className="num">{money(calc.sgst)}</span></div></>)}
-          <div className="row"><span>Round off</span><span className="num">{signed(calc.round_off)}</span></div>
-          <div className="grand"><span>Grand total</span><b>{inr(calc.total)}</b></div>
-          {calc.total >= 50000 && <p className="muted" style={{ fontSize: '.85rem' }}>₹50,000 or more: an e-way bill will be needed for transport.</p>}
-          <div style={{ display: 'grid', gap: 8 }}>
-            <button className="btn btn-primary" onClick={() => save('final')} disabled={!!busy}>{busy === 'final' ? 'Saving…' : 'Save as final'}</button>
-            <button className="btn btn-ghost" onClick={() => save('draft')} disabled={!!busy}>{busy === 'draft' ? 'Saving…' : 'Save as draft'}</button>
+          <div className="pv-head">
+            <h2><Icon name="bill" size={18} /> {calc.tax > 0 ? 'Tax invoice' : 'Invoice'} preview</h2>
+            <div className="pos"><span>Place of supply:</span> <b>{stateLabel(calc.pos) || '—'}</b>
+              <span className="badge pb pb-sage">{calc.auto_tax > 0 ? (calc.is_igst ? 'IGST' : 'CGST + SGST') : 'No GST rate'}</span></div>
           </div>
-          <p className="muted" style={{ fontSize: '.78rem', marginTop: 10 }}>Final amounts are calculated by the server when you save.</p>
+          <div className="pv-body">
+            <div className="row"><span>Sub total</span><span className="num">{money(calc.subtotal)}</span></div>
+            <div className="row"><span>Discount</span><span className="num">{money(calc.discount)}</span></div>
+            <div className="row"><span>Freight</span><span className="num">{money(calc.freight)}</span></div>
+            <div className="row sep"><span>{calc.tax > 0 ? 'Taxable value' : 'Net value'}</span><span className="num">{money(calc.taxable_value)}</span></div>
+
+            <div className={`tax-box ${taxManual ? 'manual' : ''}`}>
+              <div className="tb-head">
+                <span className="tb-title">GST <span className="eff" title="Total tax ÷ taxable value">{calc.effective_rate}% effective</span></span>
+                {taxManual
+                  ? <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span className="manual-badge">Manual</span>
+                    <button type="button" className="auto-btn" onClick={resetTax} title="Recalculate from the item GST rates"><Icon name="refresh" size={13} /> Auto</button></span>
+                  : <span className="badge pb pb-leaf">Auto</span>}
+              </div>
+              {['cgst', 'sgst', 'igst'].map(k => (
+                <div className="tax-in" key={k}>
+                  <label htmlFor={`tax-${k}`}>{k.toUpperCase()}</label>
+                  <div className="amt-in"><input id={`tax-${k}`} type="number" min="0" step="0.01" inputMode="decimal" value={taxShown[k]} onChange={editTax(k)}
+                    className={taxManual && r2(Number(taxIn[k]) || 0) !== autoOf(k) ? 'changed' : !taxManual && !autoOf(k) ? 'dim' : ''}
+                    onFocus={e => e.target.select()} aria-describedby="tax-note" /></div>
+                </div>
+              ))}
+              <p className="tb-note" id="tax-note">{taxManual
+                ? <>Auto would be {calc.auto_tax > 0 ? (calc.is_igst && !calc.cgst && !calc.sgst ? `IGST ${money(calc.auto_igst)}` : `CGST ${money(calc.auto_cgst)} + SGST ${money(calc.auto_sgst)}${calc.auto_igst ? ` + IGST ${money(calc.auto_igst)}` : ''}`) : '₹0.00'}.</>
+                : hasTax ? 'Calculated from item GST rates. Type an amount to override.' : 'Items carry no GST. Type an amount to add tax manually.'}</p>
+            </div>
+
+            <div className="row"><span>Total tax</span><span className="num">{money(calc.tax)}</span></div>
+            <div className="row"><span>Round off</span><span className="num">{signed(calc.round_off)}</span></div>
+            <div className="grand"><span>Grand total</span><b>{inr(calc.total)}</b></div>
+            {calc.total >= 50000 && <div className="ewb-note"><Icon name="truck" size={16} /> ₹50,000 or more: an e-way bill will be needed for transport.</div>}
+            <div className="save-stack">
+              <button className="btn btn-primary" onClick={() => save('final')} disabled={!!busy}><Icon name="check" size={17} /> {busy === 'final' ? 'Saving…' : 'Save as final'}</button>
+              <button className="btn btn-ghost" onClick={() => save('draft')} disabled={!!busy}>{busy === 'draft' ? 'Saving…' : 'Save as draft'}</button>
+            </div>
+            <p className="note">Final amounts are calculated by the server when you save.</p>
+          </div>
         </aside>
+      </div>
+      <div className="mobile-save no-print">
+        <div><small>Grand total</small><b>{inr(calc.total)}</b></div>
+        <button className="btn btn-sm" onClick={() => save('final')} disabled={!!busy}>{busy === 'final' ? 'Saving…' : 'Save as final'}</button>
       </div>
       {quickAdd && <PartyForm initial={quickAdd} title="New customer" onClose={() => setQuickAdd(null)}
         onSaved={p => { parties.setData(list => [...(list || []), p]); pickParty(p); setQuickAdd(null); toast('Customer added'); }} />}
