@@ -203,9 +203,9 @@ export default function BillForm() {
               <div className="add-row"><button type="button" onClick={() => setRows(r => [...r, newRow()])}><Icon name="plus" size={16} /> Add another item</button></div>
             </div>
             <div className="extra-grid">
-              <label className="field"><span>Discount (₹)</span><input type="number" min="0" step="0.01" value={f.discount} onChange={set('discount')} inputMode="decimal" /></label>
-              <label className="field"><span>Freight (₹)</span><input type="number" min="0" step="0.01" value={f.freight} onChange={set('freight')} inputMode="decimal" /></label>
-              <label className="field wide"><span>Notes (printed on bill)</span><input value={f.notes} onChange={set('notes')} /></label>
+              <label className="field"><span>Discount</span><div className="amt-in"><input type="number" min="0" step="0.01" value={f.discount} onChange={set('discount')} inputMode="decimal" placeholder="0.00" onFocus={e => e.target.select()} /></div></label>
+              <label className="field"><span>Freight</span><div className="amt-in"><input type="number" min="0" step="0.01" value={f.freight} onChange={set('freight')} inputMode="decimal" placeholder="0.00" onFocus={e => e.target.select()} /></div></label>
+              <label className="field wide"><span>Notes (printed on bill)</span><input value={f.notes} onChange={set('notes')} placeholder="Optional note for the customer" /></label>
             </div>
           </Section>
 
@@ -214,15 +214,15 @@ export default function BillForm() {
             {showTransport && (
               <div className="form-grid-4">
                 <label className="field"><span>Vehicle no.</span><input value={f.vehicle_no} onChange={e => setF(s => ({ ...s, vehicle_no: e.target.value.toUpperCase() }))} placeholder="GJ09AB1234" /></label>
-                <label className="field"><span>Transporter</span><input value={f.transporter_name} onChange={set('transporter_name')} /></label>
+                <label className="field"><span>Transporter</span><input value={f.transporter_name} onChange={set('transporter_name')} placeholder="Transport company name" /></label>
                 <label className="field"><span>Transporter ID</span><input placeholder="GSTIN / TRANSIN" value={f.transporter_id} onChange={e => setF(s => ({ ...s, transporter_id: e.target.value.toUpperCase() }))} maxLength={15} /></label>
                 <label className="field"><span>Mode</span><Select value={f.transport_mode} onChange={set('transport_mode')}>{TRANSPORT_MODES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</Select></label>
-                <label className="field"><span>Distance (km)</span><input type="number" min="0" value={f.distance_km} onChange={set('distance_km')} placeholder="0 = auto on portal" /></label>
-                <label className="field"><span>LR no.</span><input value={f.lr_no} onChange={set('lr_no')} /></label>
-                <label className="field"><span>LR date</span><input type="date" value={f.lr_date} onChange={set('lr_date')} /></label>
+                <label className="field"><span>Distance (km)</span><input type="number" min="0" value={f.distance_km} onChange={set('distance_km')} inputMode="numeric" placeholder="0 = auto on portal" /></label>
+                <label className="field"><span>LR no.</span><input value={f.lr_no} onChange={set('lr_no')} placeholder="Lorry receipt no." /></label>
+                <label className="field"><span>LR date</span><input type="date" className={f.lr_date ? '' : 'empty'} value={f.lr_date} onChange={set('lr_date')} /></label>
                 <span />
                 <label className="field span-2"><span>Ship to (blank = same as customer)</span><textarea rows={2} value={f.ship_to} onChange={set('ship_to')} /></label>
-                <label className="field"><span>Ship-to PIN code</span><input value={f.ship_pincode} onChange={set('ship_pincode')} inputMode="numeric" maxLength={6} /></label>
+                <label className="field"><span>Ship-to PIN code</span><input value={f.ship_pincode} onChange={set('ship_pincode')} inputMode="numeric" maxLength={6} placeholder="6-digit PIN" /></label>
                 <label className="field"><span>Place of supply</span><Select value={f.ship_state_code} onChange={set('ship_state_code')}>
                   <option value="">As customer</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</Select></label>
               </div>

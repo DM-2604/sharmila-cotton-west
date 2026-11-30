@@ -970,3 +970,19 @@ a.stat:hover { transform: translateY(-2px); box-shadow: var(--sh-3); }
 .ui-select__opt.disabled { opacity: .45; cursor: not-allowed; }
 .ui-select__opt svg { flex: none; color: var(--sage); }
 @media (prefers-reduced-motion: reduce) { .ui-select__list { animation: none; } }
+
+/* ---------- Inputs: no number spinners, ₹ prefix fields, tidy date pickers ---------- */
+.portal input[type=number]::-webkit-outer-spin-button,
+.portal input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.portal input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+.extra-grid .amt-in { width: 100%; }
+.extra-grid .amt-in input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.portal input::placeholder, .portal textarea::placeholder { color: #A8A196; opacity: 1; }
+.portal input[type=date] { font-variant-numeric: tabular-nums; color: var(--ink); }
+.portal input[type=date].empty { color: #A8A196; }
+.portal input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .55; filter: grayscale(1); padding: 4px; border-radius: 6px; }
+.portal input[type=date]::-webkit-calendar-picker-indicator:hover { opacity: .9; background: var(--sage-100, #E6EEEA); }
+.extra-grid .amt-in { position: relative; }
+.extra-grid .amt-in::before { content: "₹"; position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #A39B90; font-size: .92rem; font-weight: 600; pointer-events: none; }
+.extra-grid .amt-in input { padding-left: 30px; }
+.portal input[type=date] { text-align: left; } .portal input[type=date]::-webkit-datetime-edit { padding: 0; }
