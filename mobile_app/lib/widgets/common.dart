@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
 import '../core/theme.dart';
+import 'brand.dart';
 
 void showSnack(BuildContext context, String message, {bool error = false}) {
   final m = ScaffoldMessenger.maybeOf(context);
@@ -126,9 +127,68 @@ class ErrorView extends StatelessWidget {
 }
 
 class LoadingView extends StatelessWidget {
-  const LoadingView({super.key});
+  final String? label;
+  const LoadingView({super.key, this.label});
   @override
-  Widget build(BuildContext context) => const Center(child: CircularProgressIndicator());
+  Widget build(BuildContext context) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 2.8)),
+          if (label != null) ...[
+            const SizedBox(height: 14),
+            Text(label!, style: const TextStyle(color: AppColors.muted)),
+          ],
+        ]),
+      );
+}
+
+/// White search box with a soft shadow, used under the app bar of list screens.
+class SearchField extends StatelessWidget {
+  final TextEditingController? controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final VoidCallback? onClear;
+  const SearchField({super.key, this.controller, required this.hint, required this.onChanged, this.onClear});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(AppRadius.field);
+    final none = OutlineInputBorder(borderRadius: r, borderSide: const BorderSide(color: Colors.white));
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: r, boxShadow: AppColors.shadow),
+      child: TextField(
+        controller: controller,
+        onChanged: onChanged,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintMaxLines: 1,
+          prefixIcon: const Icon(Icons.search),
+          border: none,
+          enabledBorder: none,
+          suffixIcon: controller == null || controller!.text.isEmpty || onClear == null
+              ? null
+              : IconButton(tooltip: 'Clear', icon: const Icon(Icons.close), onPressed: onClear),
+        ),
+      ),
+    );
+  }
+}
+
+/// App bar bottom that holds a [SearchField] (and optional trailing button).
+class SearchBarBottom extends StatelessWidget implements PreferredSizeWidget {
+  final Widget field;
+  final Widget? trailing;
+  const SearchBarBottom({super.key, required this.field, this.trailing});
+  @override
+  Size get preferredSize => const Size.fromHeight(66);
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+        child: Row(children: [
+          Expanded(child: field),
+          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
+        ]),
+      );
 }
 
 class StatusBadge extends StatelessWidget {
@@ -223,7 +283,13 @@ class Panel extends StatelessWidget {
         type: MaterialType.transparency,
         borderRadius: r,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+        child: gradient == null
+            ? InkWell(onTap: onTap, child: Padding(padding: padding, child: child))
+            : Stack(children: [
+                // Faint cover-print texture on gradient cards.
+                const Positioned.fill(child: CoverPattern(opacity: 0.10)),
+                InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+              ]),
       ),
     );
   }

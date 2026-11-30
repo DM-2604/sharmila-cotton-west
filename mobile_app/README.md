@@ -13,10 +13,17 @@ the contract is in `../docs/API.md`.
   summary strip for the filtered set, infinite scroll, pull-to-refresh, **CSV export** (with or without items)
   to the share sheet. A **"Drafts (not yet sent)"** section lists bills saved only on the phone.
 - **New / edit bill**: searchable customer picker with "+ New customer", product picker per item
-  (fills description, unit, rate; HSN and GST % travel silently from the product), bags/qty/rate,
+  (fills description, unit, rate; HSN and GST % travel silently from the product), qty/rate,
   discount, freight, transport (vehicle in capitals, transporter, ID, mode, distance, LR, ship-to) and a
   **live total preview** mirroring `backend/src/bills.js` (IGST when place of supply ≠ company state, else
-  CGST + SGST; zero tax rows hidden; rounded to the rupee).
+  CGST + SGST; rounded to the rupee). There is no Bags field (the API column stays; the app omits it, so it is 0).
+- **CGST / SGST / IGST: automatic, but editable.** The totals card shows the three amounts, pre-filled from the
+  live calculation (`lib/core/tax.dart`), with the effective GST %. Typing in any of them sets `tax_manual: true`
+  and shows a **Manual** chip; the live total and round-off follow the typed amounts. **Auto** recalculates and
+  sets `tax_manual: false`. The payload sends `tax_manual` (+ `cgst`, `sgst`, `igst` when manual); local drafts
+  and "Send to Website" carry them, and editing a saved manual bill keeps its amounts.
+- **Back** (app-bar arrow or Android back) on a changed bill asks **Save draft / Discard / Stay**
+  (editing a saved bill: **Update bill / Discard / Stay**).
 - **Local drafts + "Send to Website"**: each new bill gets a `client_ref` UUID once. "Send to Website" first saves
   the draft on the phone, then posts it with `source: "app"` + `client_ref`. Retries never duplicate — the server
   answers `duplicate: true` with the existing bill. On success the draft is removed and the bill opens.
@@ -44,13 +51,16 @@ the contract is in `../docs/API.md`.
 
 ### Bill PDF
 
-`lib/services/pdf_service.dart` reproduces `../design/bill-template.html` with the `pdf` package: indigo header
-with gold rule, meta grid, Bill To / Ship To, items table (#, Description, Bags, Qty, Rate, Amount),
-amount in words (Indian system: lakh/crore), HSN-wise tax summary and CGST/SGST/IGST rows **only when the bill
-carries tax**, title "TAX INVOICE" (tax > 0) or "INVOICE", gold Grand Total box, bank details, terms, signatory,
-dark footer, and a "CANCELLED" stamp for cancelled bills. Company details, including the phone, come from
-`/api/settings`. Fonts (Inter, Playfair Display, Noto Sans Gujarati) are bundled in `assets/fonts`, so it works
-offline and prints ₹.
+`lib/services/pdf_service.dart` reproduces `../design/bill-template.html` with the `pdf` package in the
+"Cloud & Sage" theme: sage title bar with a sand rule, meta grid, Bill To / Ship To, items table
+(#, Description, Qty, Rate, Amount), amount in words (Indian system: lakh/crore), HSN-wise tax summary and
+CGST/SGST/IGST rows **only when the bill carries tax**, title "TAX INVOICE" (tax > 0) or "INVOICE", sage Grand
+Total box on a sand rule, bank details, terms, signatory, forest footer, and a "CANCELLED" stamp for cancelled
+bills. The PDF always prints the **stored** tax amounts. For a manual-tax bill the HSN summary drops the per-rate
+columns, spreads the stored CGST/SGST/IGST over the HSN groups (in proportion to their calculated tax; rounding goes
+to the largest group) and adds a Total row, so it ties exactly to the bill totals; each tax row is labelled with its
+effective rate. Company details, including the phone, come from `/api/settings`. Fonts (Plus Jakarta Sans,
+Noto Sans Gujarati) are bundled in `assets/fonts`, so it works offline and prints ₹.
 
 **Gujarati in the PDF.** The Dart `pdf` package has no OpenType shaping for Indic scripts, so Gujarati
 conjuncts and matras (ક્ષ, પ્રા, શ્રી, the િ reordering) would break if drawn as PDF text. The app therefore
@@ -61,6 +71,16 @@ pass 1 collects the Gujarati strings the layout needs, they are rasterised, and 
 `bill_language` decides what is shown: `both` = Gujarati with English below (customer name, item descriptions)
 plus `company_name_gu` under the company name; `gu` = Gujarati only; `en` = English only.
 Trade-off: Gujarati text in the PDF is not selectable or searchable.
+
+### Look and feel
+
+Theme "Cloud & Sage" (`../docs/COLOR_PALETTE.md`, preview `../design/themes/theme-sage.png`): cloud background,
+white cards with radius 16–20 and soft shadows, sage `#3F7D6B` primary, sand `#D9A85B` accent (decorative only),
+the sage → sand gradient on highlight cards and the current month's bar, Plus Jakarta Sans with Noto Sans Gujarati
+as fallback. The dashboard greets "Good morning / afternoon / evening, <name>" with the weekday and DD-MM-YYYY date.
+Gradient cards carry a faint diamond-and-rosette texture drawn after the cotton mattress cover print
+(`../design/product-photos/mattress-cover-print.jpg`); it is painted in code, so no image is bundled.
+The launcher icon uses the gradient background and the native launch screen is cloud, matching the Flutter splash.
 
 ## Setup
 
@@ -119,10 +139,11 @@ flutter run --dart-define=API_URL=http://192.168.1.20:8787   # real phone on the
 | File | What it checks |
 |---|---|
 | `test/number_to_words_test.dart` | Indian number words (155555 → "One Lakh Fifty-Five Thousand Five Hundred Fifty-Five") |
-| `test/tax_test.dart` | Mirrors the server: 1000.5 kg × ₹95 @ 5 %, ₹500 freight, inter-state → IGST 4777.38, total 100325, round-off 0.12; CGST/SGST split; no GST; discount spread; HSN summary |
+| `test/tax_test.dart` | Mirrors the server: 1000.5 kg × ₹95 @ 5 %, ₹500 freight, inter-state → IGST 4777.38, total 100325, round-off 0.12; CGST/SGST split; no GST; discount spread; HSN summary; manual tax (CGST 300 + SGST 300 on 10,000 → 10,600), Auto ignores typed amounts, HSN rows tie to stored totals |
 | `test/bilingual_test.dart` | One-line bilingual label, bilingual search filter, space cleaning, `bill_language` |
-| `test/bill_pdf_test.dart` | Generates sample PDFs into `build/test_output/` (IGST, no GST, bilingual, Gujarati only) |
-| `test/live_api_test.dart` | Optional, against a running API: login, translate, bilingual search, client preview = server totals, PDF of a real bill, `client_ref` idempotency |
+| `test/bill_pdf_test.dart` | Generates sample PDFs into `build/test_output/` (IGST, no GST, bilingual, Gujarati only, manual tax); with `pdftotext` installed it also checks there is no Bags column and the manual HSN summary ties |
+| `test/ui_smoke_test.dart` | Boots the app on a mock API, drives the screens and saves screenshots to `build/screenshots/`: manual GST + Manual chip + Auto reset + payload, back dialog (Stay / system back → Save draft), editing a manual bill, and a 360dp-wide pass that fails on any overflow |
+| `test/live_api_test.dart` | Optional, against a running API: login, translate, bilingual search, client preview = server totals, PDF of a real bill, `client_ref` idempotency, manual-tax create → Auto update |
 
 Render a generated PDF to compare it with the design:
 
@@ -144,7 +165,7 @@ SCW_API_URL=http://localhost:8787 SCW_USER=admin SCW_PASS='…' flutter test tes
 lib/
   main.dart                 Providers, MaterialApp, splash → login/home gate
   core/
-    theme.dart              Palette (docs/COLOR_PALETTE.md), Material 3 theme, fonts
+    theme.dart              "Cloud & Sage" palette (docs/COLOR_PALETTE.md), Material 3 theme, fonts, radii
     config.dart             API URL (dart-define default + shared_preferences)
     api_client.dart         JSON / multipart / download client, ApiException
     formatters.dart         ₹ with Indian grouping, DD-MM-YYYY, quantities
@@ -172,8 +193,8 @@ lib/
     pickers.dart            Customer and product selection sheets (bilingual search)
     bilingual_name_fields.dart  English + Gujarati name inputs with suggestions
     image_upload.dart       Camera/gallery upload with URL fallback
-    brand.dart              Cotton boll mark, brand title
-assets/fonts/               Inter, Playfair Display, Noto Sans Gujarati (OFL licences included)
+    brand.dart              Cotton boll mark, gradient logo tile, brand title, cover-print pattern
+assets/fonts/               Plus Jakarta Sans, Noto Sans Gujarati (OFL licences included)
 ```
 
 ## Notes and upgrades

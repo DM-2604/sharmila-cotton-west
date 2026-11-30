@@ -67,16 +67,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Customers'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: TextField(
-              onChanged: _search,
-              decoration: const InputDecoration(hintText: 'Search name / નામ, GSTIN, city, phone', prefixIcon: Icon(Icons.search)),
-            ),
-          ),
-        ),
+        bottom: SearchBarBottom(field: SearchField(hint: 'Search name / નામ, GSTIN, city, phone', onChanged: _search)),
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'party-add',
@@ -91,27 +82,47 @@ class _PartiesScreenState extends State<PartiesScreen> {
             : list.isEmpty
                 ? ListView(children: [
                     const SizedBox(height: 80),
-                    EmptyState(icon: Icons.people_outline, title: _q.isEmpty ? 'No customers yet' : 'No match'),
+                    EmptyState(
+                      icon: Icons.people_outline,
+                      title: _q.isEmpty ? 'No customers yet' : 'No match',
+                      message: _q.isEmpty ? 'Add the buyers you bill.' : 'Try another name, city, GSTIN or phone.',
+                    ),
                   ])
                 : ListView.separated(
-                    padding: const EdgeInsets.only(bottom: 90),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     itemCount: list.length,
-                    separatorBuilder: (_, _) => const Divider(indent: 16),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
                       final p = list[i];
-                      return ListTile(
-                        tileColor: Colors.white,
+                      final initial = clean(p.name).isNotEmpty ? clean(p.name)[0].toUpperCase() : '?';
+                      final sub = [stateLabel(p.stateCode, p.state), if (p.gstin.isNotEmpty) p.gstin, if (p.phone.isNotEmpty) p.phone]
+                          .where((e) => e.isNotEmpty)
+                          .join(' · ');
+                      return Panel(
                         onTap: () => _open(p),
-                        title: BilingualOptionText(p.label, muted: p.city),
-                        subtitle: Text(
-                          [stateLabel(p.stateCode, p.state), if (p.gstin.isNotEmpty) p.gstin, if (p.phone.isNotEmpty) p.phone]
-                              .where((e) => e.isNotEmpty)
-                              .join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
+                        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                        child: Row(children: [
+                          CircleAvatar(
+                            radius: 21,
+                            backgroundColor: AppColors.mist,
+                            child: Text(initial, style: const TextStyle(color: AppColors.sage, fontWeight: FontWeight.w800)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              BilingualOptionText(p.label, muted: p.city),
+                              if (sub.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(sub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                              ],
+                            ]),
+                          ),
+                          const Icon(Icons.chevron_right, color: AppColors.muted),
+                        ]),
                       );
                     },
                   ),

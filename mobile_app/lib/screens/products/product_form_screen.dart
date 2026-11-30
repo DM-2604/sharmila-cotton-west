@@ -98,7 +98,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       ),
       body: Form(
         key: _form,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
+        child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [
           GestureDetector(
             onTap: () async {
               final url = await pickAndUploadImage(context, folder: 'product');

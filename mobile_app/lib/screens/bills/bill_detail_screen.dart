@@ -341,14 +341,20 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     final isAdmin = context.watch<AuthService>().isAdmin;
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.maybePop(context),
+        ),
         title: Text(b?.billNo ?? 'Bill'),
         actions: [
           if (b != null) ...[
-            IconButton(tooltip: 'Print', onPressed: _print, icon: const Icon(Icons.print_outlined)),
             IconButton(tooltip: 'Share PDF', onPressed: _sharePdf, icon: const Icon(Icons.share_outlined)),
             PopupMenuButton<String>(
               onSelected: (v) {
                 switch (v) {
+                  case 'print':
+                    _print();
                   case 'edit':
                     _edit();
                   case 'cancel':
@@ -362,6 +368,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 }
               },
               itemBuilder: (_) => [
+                const PopupMenuItem(value: 'print', child: Text('Print')),
                 if (b.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit bill')),
                 if (!b.isCancelled) const PopupMenuItem(value: 'cancel', child: Text('Cancel bill')),
                 if (isAdmin && b.status == 'draft') const PopupMenuItem(value: 'delete', child: Text('Delete draft')),
@@ -392,13 +399,21 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         ),
         child: Row(
           children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _sharePdf,
-                icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Share PDF'),
+            if (b.ewayGenerated)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _sharePdf,
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('Share PDF'),
+                ),
+              )
+            else
+              // Icon-only so "Create E-Way Bill" keeps one line on a 360dp phone.
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(54, 50), padding: EdgeInsets.zero),
+                onPressed: _print,
+                child: const Tooltip(message: 'Print bill', child: Icon(Icons.print_outlined)),
               ),
-            ),
             const SizedBox(width: 10),
             Expanded(
               child: b.ewayGenerated
@@ -643,19 +658,38 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     child: w,
   );
 
+  /// Payment status as one segmented control; fits a 360dp phone.
   Widget _paymentChips(Bill b) => Row(
     children: [
-      const Text('Payment:', style: TextStyle(color: AppColors.muted)),
-      const SizedBox(width: 8),
-      for (final e in const {'unpaid': 'Unpaid', 'partial': 'Part paid', 'paid': 'Paid'}.entries)
-        Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: ChoiceChip(
-            label: Text(e.value),
-            selected: b.paymentStatus == e.key,
-            onSelected: b.paymentStatus == e.key ? null : (_) => _setPayment(e.key),
+      const Text('Payment', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
+      const SizedBox(width: 12),
+      Expanded(
+        child: SegmentedButton<String>(
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            backgroundColor: Colors.white,
+            selectedBackgroundColor: AppColors.mist,
+            selectedForegroundColor: AppColors.forest,
+            side: const BorderSide(color: AppColors.line),
+            visualDensity: VisualDensity.compact,
+            textStyle: const TextStyle(
+              fontFamily: AppFonts.body,
+              fontFamilyFallback: [AppFonts.gujarati],
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
           ),
+          segments: const [
+            ButtonSegment(value: 'unpaid', label: Text('Unpaid')),
+            ButtonSegment(value: 'partial', label: Text('Part paid')),
+            ButtonSegment(value: 'paid', label: Text('Paid')),
+          ],
+          selected: {b.paymentStatus},
+          onSelectionChanged: (v) {
+            if (v.first != b.paymentStatus) _setPayment(v.first);
+          },
         ),
+      ),
     ],
   );
 }

@@ -157,56 +157,34 @@ class _BillsScreenState extends State<BillsScreen> {
             ],
           ),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(66),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(AppRadius.field), boxShadow: AppColors.shadow),
-                    child: TextField(
-                      controller: _search,
-                      onChanged: _onSearch,
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        hintText: 'Bill no, customer / ગ્રાહક, vehicle, EWB, GSTIN',
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _search.text.isEmpty
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.close),
-                                onPressed: () {
-                                  _search.clear();
-                                  _onSearch('');
-                                },
-                              ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.field),
-                          borderSide: const BorderSide(color: Colors.white),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Badge(
-                  isLabelVisible: active > 0,
-                  label: Text('$active'),
-                  backgroundColor: AppColors.sand,
-                  child: IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.sage,
-                      foregroundColor: Colors.white,
-                      fixedSize: const Size(50, 50),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.field)),
-                    ),
-                    onPressed: _openFilters,
-                    icon: const Icon(Icons.tune),
-                  ),
-                ),
-              ],
+        bottom: SearchBarBottom(
+          field: SearchField(
+            controller: _search,
+            hint: 'Bill no, customer / ગ્રાહક, vehicle, EWB',
+            onChanged: (v) {
+              setState(() {});
+              _onSearch(v);
+            },
+            onClear: () {
+              _search.clear();
+              _onSearch('');
+              setState(() {});
+            },
+          ),
+          trailing: Badge(
+            isLabelVisible: active > 0,
+            label: Text('$active'),
+            backgroundColor: AppColors.forest,
+            child: IconButton.filled(
+              tooltip: 'Filters',
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.sage,
+                foregroundColor: Colors.white,
+                fixedSize: const Size(50, 50),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.field)),
+              ),
+              onPressed: _openFilters,
+              icon: const Icon(Icons.tune),
             ),
           ),
         ),
@@ -229,7 +207,8 @@ class _BillsScreenState extends State<BillsScreen> {
   }
 
   Widget _summaryStrip() {
-    Widget cell(String label, String value, {bool strong = false}) => Expanded(
+    Widget cell(String label, String value, {bool strong = false, int flex = 1}) => Expanded(
+      flex: flex,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -255,10 +234,13 @@ class _BillsScreenState extends State<BillsScreen> {
             child: Panel(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  cell('Bills', '${_summary.bills}'),
-                  cell('Taxable', Fmt.moneyShort(_summary.taxable)),
-                  cell('Tax', Fmt.moneyShort(_summary.tax)),
+                  cell('Bills', '${_summary.bills}', flex: 2),
+                  const SizedBox(width: 8),
+                  cell('Taxable', Fmt.moneyShort(_summary.taxable), flex: 5),
+                  const SizedBox(width: 8),
+                  cell('Tax', Fmt.moneyShort(_summary.tax), flex: 4),
                 ],
               ),
             ),

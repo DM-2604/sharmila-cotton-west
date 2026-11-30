@@ -679,17 +679,18 @@ class _BillPdf {
       if (bill.igst > 0) row(headLabel('IGST', bill.igst, single), Fmt.amount(bill.igst)),
       row('Round Off', Fmt.signed(bill.roundOff)),
       pw.SizedBox(height: 2.5 * mm),
+      // Sage box sitting on a sand rule (the title bar motif).
       pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 4 * mm, vertical: 3.5 * mm),
-        decoration: pw.BoxDecoration(
-          color: _C.sage,
-          borderRadius: pw.BorderRadius.circular(3 * mm),
-          border: const pw.Border(bottom: pw.BorderSide(color: _C.sand, width: 1.6 * mm)),
+        padding: const pw.EdgeInsets.only(bottom: 1.4 * mm),
+        decoration: pw.BoxDecoration(color: _C.sand, borderRadius: pw.BorderRadius.circular(3 * mm)),
+        child: pw.Container(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 4 * mm, vertical: 3.5 * mm),
+          decoration: pw.BoxDecoration(color: _C.sage, borderRadius: pw.BorderRadius.circular(3 * mm)),
+          child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+            pw.Text('GRAND TOTAL', style: st(size: 7.5, font: f.semiBold, color: PdfColors.white, spacing: 1.5)),
+            pw.Text('₹ ${Fmt.amount(bill.total)}', style: st(size: 15, font: f.bold, color: PdfColors.white)),
+          ]),
         ),
-        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Text('GRAND TOTAL', style: st(size: 7.5, font: f.semiBold, color: PdfColors.white, spacing: 1.5)),
-          pw.Text('₹ ${Fmt.amount(bill.total)}', style: st(size: 15, font: f.bold, color: PdfColors.white)),
-        ]),
       ),
     ]);
   }

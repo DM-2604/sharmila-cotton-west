@@ -111,27 +111,26 @@ class _GalleryTabState extends State<_GalleryTab> with AutomaticKeepAliveClientM
                     ),
                   ])
                 : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 0.82,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 0.8,
                     ),
                     itemCount: items.length,
                     itemBuilder: (_, i) {
                       final g = items[i];
-                      return Card(
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => _edit(g),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      return Panel(
+                        padding: EdgeInsets.zero,
+                        onTap: () => _edit(g),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                             Expanded(child: NetImage(config.resolveUrl(g.imageUrl))),
                             Padding(
                               padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(g.title.isEmpty ? '(untitled)' : g.title,
-                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                                 Text(
                                   [if (g.album.isNotEmpty) g.album, if (g.takenOn.isNotEmpty) Fmt.date(g.takenOn)].join(' · '),
                                   maxLines: 1,
@@ -141,7 +140,6 @@ class _GalleryTabState extends State<_GalleryTab> with AutomaticKeepAliveClientM
                               ]),
                             ),
                           ]),
-                        ),
                       );
                     },
                   ),
@@ -230,9 +228,9 @@ class _GalleryFormScreenState extends State<GalleryFormScreen> {
         title: Text(g.id == null ? 'Add photo' : 'Edit photo'),
         actions: [if (g.id != null) IconButton(onPressed: _delete, icon: const Icon(Icons.delete_outline))],
       ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: const EdgeInsets.all(16), keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           child: Stack(children: [
             NetImage(config.resolveUrl(_image), height: 220, width: double.infinity),
             Positioned(

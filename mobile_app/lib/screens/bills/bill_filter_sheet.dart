@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+
 import '../../core/formatters.dart';
+import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../widgets/pickers.dart';
 
@@ -71,7 +73,7 @@ class _FilterSheetState extends State<_FilterSheet> {
     children: [
       Padding(
         padding: const EdgeInsets.only(top: 14, bottom: 6),
-        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
       ),
       Wrap(
         spacing: 8,
@@ -110,11 +112,12 @@ class _FilterSheetState extends State<_FilterSheet> {
             Expanded(
               child: ListView(
                 controller: ctrl,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 children: [
                   const Padding(
                     padding: EdgeInsets.only(top: 8, bottom: 6),
-                    child: Text('Date', style: TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text('Date', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
                   ),
                   OutlinedButton.icon(onPressed: _pickRange, icon: const Icon(Icons.date_range), label: Text(range)),
                   const SizedBox(height: 6),
@@ -136,16 +139,16 @@ class _FilterSheetState extends State<_FilterSheet> {
                   ),
                   const Padding(
                     padding: EdgeInsets.only(top: 14, bottom: 6),
-                    child: Text('Customer', style: TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text('Customer', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
                   ),
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Color(0xFFE3DCCB)),
+                      borderRadius: BorderRadius.circular(AppRadius.field),
+                      side: const BorderSide(color: AppColors.line),
                     ),
                     tileColor: Colors.white,
-                    leading: const Icon(Icons.person_search_outlined),
+                    leading: const Icon(Icons.person_search_outlined, color: AppColors.sage),
                     title: f.party == null
                         ? const Text('All customers')
                         : BilingualOptionText(f.party!.label, muted: f.party!.city),
@@ -173,7 +176,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                   _choices('Made on', f.source, {null: 'Any', 'app': 'App', 'web': 'Website'}, (v) => f.source = v),
                   const Padding(
                     padding: EdgeInsets.only(top: 14, bottom: 6),
-                    child: Text('Bill total (₹)', style: TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text('Bill total (₹)', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
                   ),
                   Row(
                     children: [

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1F3A5F</color>
+    <!-- Sage: fallback colour for the launcher icon; the adaptive icon uses drawable/ic_launcher_background. -->
+    <color name="ic_launcher_background">#3F7D6B</color>
+    <!-- Cloud: native launch screen, matches the Flutter splash. -->
+    <color name="launch_background">#F4F7F5</color>
 </resources>

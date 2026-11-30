@@ -126,7 +126,10 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
             ? const LoadingView()
             : _error != null
                 ? ErrorView(error: _error!, onRetry: _load)
-                : ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    children: [
                     for (final s in _sections.entries) ...[
                       SectionTitle(s.key),
                       for (final f in s.value) ...[

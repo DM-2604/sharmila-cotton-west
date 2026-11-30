@@ -263,7 +263,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
-                            Text('${d.topParties[i].bills} bills', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                            Text('${d.topParties[i].bills} bill${d.topParties[i].bills == 1 ? '' : 's'}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
                           ],
                         ),
                       ),

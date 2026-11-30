@@ -96,7 +96,10 @@ class _PartyFormScreenState extends State<PartyFormScreen> {
         ),
         body: Form(
           key: _form,
-          child: ListView(padding: const EdgeInsets.all(16), children: [
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [
             BilingualNameFields(en: _name, gu: _nameGu, kind: 'name', autofocus: p == null),
             const SectionTitle('Tax'),
             TextFormField(
@@ -134,7 +137,7 @@ class _PartyFormScreenState extends State<PartyFormScreen> {
                   controller: _pincode,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                  decoration: const InputDecoration(labelText: 'PIN code', helperText: 'Needed for e-way bills'),
+                  decoration: const InputDecoration(labelText: 'PIN code', helperText: 'Needed for e-way bills', helperMaxLines: 2),
                   validator: (v) => (v ?? '').isEmpty || RegExp(r'^\d{6}$').hasMatch(v!) ? null : '6 digits',
                 ),
               ),

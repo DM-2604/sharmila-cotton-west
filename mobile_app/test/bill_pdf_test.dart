@@ -4,7 +4,11 @@
 //   pdftoppm -png -r 80 build/test_output/app-bill-gst.pdf build/test_output/app-bill-gst
 //
 // Output in build/test_output/: app-bill-gst.pdf (IGST), app-bill-nogst.pdf (no tax),
-// app-bill-gujarati.pdf (bilingual, bill_language=both) and app-bill-gu-only.pdf.
+// app-bill-gujarati.pdf (bilingual, bill_language=both), app-bill-gu-only.pdf and
+// app-bill-manual-tax.pdf (CGST/SGST typed by hand, tax_manual = 1).
+//
+// When poppler's `pdftotext` is installed the text of the PDFs is checked too (no Bags column,
+// manual HSN summary ties to the stored totals).
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -85,7 +89,7 @@ Future<void> loadEngineFonts() async {
         ..addFont(f('NotoSansGujarati-SemiBold.ttf'))
         ..addFont(f('NotoSansGujarati-Bold.ttf')))
       .load();
-  await (FontLoader('Inter')..addFont(f('Inter-Regular.ttf'))).load();
+  await (FontLoader('PlusJakartaSans')..addFont(f('PlusJakartaSans-Regular.ttf'))).load();
 }
 
 Map<String, dynamic> gujaratiBill() => {
@@ -114,6 +118,51 @@ Map<String, dynamic> gujaratiBill() => {
       ],
     };
 
+/// Intra-state bill with CGST 300 + SGST 300 typed by hand on a taxable value of 10,000
+/// (automatic would be 250 + 250 at 5 %).
+Map<String, dynamic> manualTaxBill() => {
+      ...billJson(gst: true),
+      'id': 5,
+      'bill_no': 'SCW/2026-27/0005',
+      'party_name': 'Shree Krishna Gadla Bhandar',
+      'party_gstin': '24ABCDE1234F1Z5',
+      'party_address': 'Station Road, Idar',
+      'party_state': 'Gujarat',
+      'party_state_code': '24',
+      'party_pincode': '383430',
+      'ship_to': '',
+      'ship_state_code': '',
+      'ship_pincode': '',
+      'distance_km': 32,
+      'eway_bill_no': '',
+      'eway_status': 'none',
+      'is_igst': 0,
+      'tax_manual': 1,
+      'subtotal': 10000,
+      'discount': 0,
+      'freight': 0,
+      'taxable_value': 10000,
+      'cgst': 300,
+      'sgst': 300,
+      'igst': 0,
+      'round_off': 0,
+      'total': 10600,
+      'items': [
+        {'description': 'Cotton Mattress (Gadla) 4x6', 'hsn': '9404', 'bags': 0, 'qty': 20, 'unit': 'NOS', 'rate': 350, 'amount': 7000, 'gst_rate': 5},
+        {'description': 'Cotton Cushion 16x16', 'hsn': '9404', 'qty': 30, 'unit': 'NOS', 'rate': 100, 'amount': 3000, 'gst_rate': 5},
+      ],
+    };
+
+/// Text of a PDF via poppler's pdftotext, or null when the tool is not installed.
+String? pdfText(String path) {
+  try {
+    final r = Process.runSync('pdftotext', ['-layout', path, '-']);
+    return r.exitCode == 0 ? r.stdout as String : null;
+  } on ProcessException {
+    return null;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final fonts = loadFonts();
@@ -141,6 +190,30 @@ void main() {
       expect(bytes.length, greaterThan(10000));
     });
   }
+
+  test('manual-tax bill: stored amounts, HSN summary ties, no Bags column', () async {
+    final bytes = await buildBillPdf(Bill.fromJson(manualTaxBill()), settings, fonts);
+    File('${out.path}/app-bill-manual-tax.pdf').writeAsBytesSync(bytes);
+    expect(bytes.length, greaterThan(10000));
+    final text = pdfText('${out.path}/app-bill-manual-tax.pdf');
+    if (text == null) return markTestSkipped('pdftotext not installed');
+    expect(text, contains('TAX INVOICE'));
+    expect(text, contains('GST amounts entered manually'));
+    expect(text, contains('CGST @ 3%')); // 300 / 10,000
+    expect(text, contains('300.00'));
+    expect(text, contains('600.00')); // HSN total tax = stored CGST + SGST
+    expect(text, contains('10,600.00'));
+    expect(text.toUpperCase(), isNot(contains('BAGS')));
+  });
+
+  test('no Bags column in any generated bill', () {
+    for (final name in ['app-bill-gst', 'app-bill-nogst', 'app-bill-gujarati']) {
+      final text = pdfText('${out.path}/$name.pdf');
+      if (text == null) return markTestSkipped('pdftotext not installed');
+      expect(text, contains('DESCRIPTION OF GOODS'), reason: name);
+      expect(text.toUpperCase(), isNot(contains('BAGS')), reason: name);
+    }
+  });
 
   test('formatPhone', () {
     expect(formatPhone('9726466743'), '+91 97264 66743');

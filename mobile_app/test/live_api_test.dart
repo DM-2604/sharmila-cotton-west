@@ -4,7 +4,8 @@
 //   SCW_API_URL=http://localhost:8787 SCW_USER=admin SCW_PASS=... flutter test test/live_api_test.dart
 //
 // With SCW_LIVE_WRITE=1 it also creates a *draft* bill twice with the same client_ref
-// (checks the duplicate:true idempotency) and deletes it again (admin only).
+// (checks the duplicate:true idempotency), creates a draft with manual CGST/SGST (tax_manual),
+// and deletes both again (admin only).
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -122,5 +123,69 @@ void main() {
     expect(b.bill.id, a.bill.id);
     expect(a.bill.source, 'app');
     if (auth.isAdmin) await bills.delete(a.bill.id);
+  }, skip: skip ?? (env['SCW_LIVE_WRITE'] == '1' ? null : 'Set SCW_LIVE_WRITE=1 to create/delete a test draft bill'));
+
+  test('manual CGST/SGST: server stores typed amounts, Auto recalculates, PDF renders', () async {
+    final bills = BillsService(api);
+    final settings = await SettingsService(api).load();
+    final company = (settings['state_code'] ?? '').isEmpty ? '24' : settings['state_code']!;
+    final parties = await PartiesService(api).list();
+    final payload = {
+      'bill_date': '2026-11-30',
+      'party_id': parties.first.id,
+      'ship_state_code': company, // intra-state, whatever the party's state
+      'status': 'draft',
+      'source': 'app',
+      'client_ref': DraftsService.newClientRef(),
+      'tax_manual': true,
+      'cgst': 300,
+      'sgst': 300,
+      'igst': 0,
+      'items': [
+        {'description': 'App manual tax test', 'hsn': '5202', 'qty': 100, 'rate': 100, 'unit': 'KGS', 'gst_rate': 5},
+      ],
+    };
+    final created = (await bills.create(payload)).bill;
+    try {
+      expect(created.taxManual, isTrue);
+      expect(created.taxableValue, 10000);
+      expect(created.cgst, 300);
+      expect(created.sgst, 300);
+      expect(created.igst, 0);
+      expect(created.total, 10600);
+      expect(created.roundOff, 0);
+      expect(created.items.single.amount, 10000);
+
+      // The client mirror gives the same totals for the same typed amounts.
+      final t = calculateBill(
+        items: const [TaxLine(description: 'x', hsn: '5202', qty: 100, rate: 100, gstRate: 5)],
+        shipStateCode: company,
+        companyStateCode: company,
+        taxManual: true,
+        cgst: 300,
+        sgst: 300,
+      );
+      expect(t.total, created.total);
+      expect(t.roundOff, created.roundOff);
+
+      // GET returns tax_manual too; the PDF shows the stored amounts.
+      final fetched = await bills.get(created.id);
+      expect(fetched.taxManual, isTrue);
+      final fonts = <String, ByteData>{};
+      BillPdfFonts.files.forEach((k, n) => fonts[k] = ByteData.sublistView(File('assets/fonts/$n').readAsBytesSync()));
+      final bytes = await buildBillPdf(fetched, settings, BillPdfFonts.fromBytes(fonts));
+      Directory('build/test_output').createSync(recursive: true);
+      File('build/test_output/live-manual-tax.pdf').writeAsBytesSync(bytes);
+      expect(bytes.length, greaterThan(10000));
+
+      // "Auto": tax_manual false → the server recalculates (5 % of 10,000 = 250 + 250).
+      final auto = await bills.update(created.id, {...payload..remove('client_ref')..remove('source'), 'tax_manual': false});
+      expect(auto.taxManual, isFalse);
+      expect(auto.cgst, 250);
+      expect(auto.sgst, 250);
+      expect(auto.total, 10500);
+    } finally {
+      if (auth.isAdmin) await bills.delete(created.id);
+    }
   }, skip: skip ?? (env['SCW_LIVE_WRITE'] == '1' ? null : 'Set SCW_LIVE_WRITE=1 to create/delete a test draft bill'));
 }

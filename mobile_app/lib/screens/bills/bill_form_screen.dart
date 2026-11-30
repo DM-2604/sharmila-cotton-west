@@ -331,23 +331,57 @@ class _BillFormScreenState extends State<BillFormScreen> {
     }
   }
 
+  /// Back (app bar arrow or Android system back). With unsaved changes the user chooses:
+  /// new bill → Save draft / Discard / Stay; editing a saved bill → Update bill / Discard / Stay.
   Future<void> _onPop() async {
-    if (!_dirty) return Navigator.pop(context);
+    if (!_dirty || _saving) {
+      if (!_saving) Navigator.pop(context);
+      return;
+    }
+    FocusScope.of(context).unfocus();
     final r = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
+        icon: const Center(
+          child: IconTile(Icons.edit_note, color: AppColors.forest, background: AppColors.sandLight, size: 52),
+        ),
         title: const Text('Unsaved changes'),
-        content: Text(_isEdit ? 'Discard your changes to this bill?' : 'Keep this bill as a draft on the phone?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, 'discard'), child: const Text('Discard')),
-          if (!_isEdit) FilledButton(onPressed: () => Navigator.pop(c, 'draft'), child: const Text('Save draft')),
-          if (_isEdit) FilledButton(onPressed: () => Navigator.pop(c, 'stay'), child: const Text('Keep editing')),
-        ],
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _isEdit
+                  ? 'Save your changes to ${widget.bill!.billNo} before leaving?'
+                  : 'Keep this bill as a draft on the phone, or discard it?',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.muted, height: 1.4),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(c, 'save'),
+              icon: Icon(_isEdit ? Icons.save_outlined : Icons.save_as_outlined),
+              label: Text(_isEdit ? 'Update bill' : 'Save draft'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: AppColors.rose),
+              onPressed: () => Navigator.pop(c, 'discard'),
+              child: const Text('Discard'),
+            ),
+            const SizedBox(height: 4),
+            TextButton(onPressed: () => Navigator.pop(c, 'stay'), child: const Text('Stay')),
+          ],
+        ),
       ),
     );
     if (!mounted) return;
-    if (r == 'discard') Navigator.pop(context);
-    if (r == 'draft') _saveDraft();
+    switch (r) {
+      case 'discard':
+        Navigator.pop(context);
+      case 'save':
+        _isEdit ? await _update() : await _saveDraft();
+    }
   }
 
   Future<void> _choosePartyFor() async {
@@ -379,6 +413,11 @@ class _BillFormScreenState extends State<BillFormScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Navigator.maybePop(context),
+          ),
           title: Text(_isEdit ? 'Edit ${widget.bill!.billNo}' : (widget.draft != null ? 'Draft bill' : 'New bill')),
           actions: [
             if (!_isEdit && widget.draft != null)
@@ -406,6 +445,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
           onChanged: _touch,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
               const SectionTitle('Customer'),
               _partyCard(),
@@ -488,7 +528,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
           : Row(
               children: [
                 Expanded(
-                  flex: 2,
+                  flex: 4,
                   child: OutlinedButton.icon(
                     onPressed: _saving ? null : () => _saveDraft(),
                     icon: const Icon(Icons.save_outlined),
@@ -497,7 +537,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  flex: 3,
+                  flex: 5,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
                     onPressed: _saving ? null : _send,
@@ -891,6 +931,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
     style: TextStyle(fontWeight: FontWeight.w700, color: _taxManual ? AppColors.ink : AppColors.forest),
     decoration: InputDecoration(
       labelText: label,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 15),
       fillColor: _taxManual ? AppColors.sandLight.withValues(alpha: 0.55) : AppColors.cloud,
     ),
     onTap: () {

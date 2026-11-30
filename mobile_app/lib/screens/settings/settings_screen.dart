@@ -52,39 +52,48 @@ class SettingsScreen extends StatelessWidget {
     final user = auth.user;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
-      body: ListView(padding: const EdgeInsets.all(14), children: [
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [
         Panel(
+          gradient: AppColors.gradient,
+          radius: 20,
+          padding: const EdgeInsets.all(18),
           child: Row(children: [
             CircleAvatar(
-              radius: 26,
-              backgroundColor: AppColors.sage,
+              radius: 27,
+              backgroundColor: Colors.white,
               child: Text((user?.name.isNotEmpty ?? false) ? user!.name[0].toUpperCase() : '?',
-                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+                  style: const TextStyle(color: AppColors.sage, fontSize: 21, fontWeight: FontWeight.w800)),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(user?.name ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                Text('@${user?.username ?? ''}', style: const TextStyle(color: AppColors.muted)),
+                Text(user?.name ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Colors.white)),
+                Text('@${user?.username ?? ''}', style: TextStyle(color: Colors.white.withValues(alpha: 0.9))),
               ]),
             ),
-            StatusBadge(auth.isAdmin ? 'Admin' : 'Staff', auth.isAdmin ? AppColors.sand : AppColors.sage),
+            DecoratedBox(
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+              child: StatusBadge(auth.isAdmin ? 'Admin' : 'Staff', AppColors.sage),
+            ),
           ]),
         ),
         const SectionTitle('Data'),
         Panel(
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(children: [
             ListTile(
-              leading: const Icon(Icons.people_outline),
+              leading: const IconTile(Icons.people_outline),
               title: const Text('Customers'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PartiesScreen())),
             ),
             if (auth.isAdmin) ...[
-              const Divider(),
+              const Divider(indent: 72),
               ListTile(
-                leading: const Icon(Icons.business_outlined),
+                leading: const IconTile(Icons.business_outlined),
                 title: const Text('Company profile, bank & terms'),
                 subtitle: const Text('Printed on every bill'),
                 trailing: const Icon(Icons.chevron_right),
@@ -95,24 +104,24 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SectionTitle('App'),
         Panel(
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(children: [
             ListTile(
-              leading: const Icon(Icons.dns_outlined),
+              leading: const IconTile(Icons.dns_outlined),
               title: const Text('Server (API URL)'),
               subtitle: Text(config.apiUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
               trailing: const Icon(Icons.edit_outlined),
               onTap: () => showApiUrlDialog(context),
             ),
-            const Divider(),
+            const Divider(indent: 72),
             ListTile(
-              leading: const Icon(Icons.password),
+              leading: const IconTile(Icons.password),
               title: const Text('Change password'),
               onTap: () => _changePassword(context),
             ),
-            const Divider(),
+            const Divider(indent: 72),
             ListTile(
-              leading: const Icon(Icons.logout, color: AppColors.rose),
+              leading: const IconTile(Icons.logout, color: AppColors.rose),
               title: const Text('Log out', style: TextStyle(color: AppColors.rose, fontWeight: FontWeight.w600)),
               onTap: () async {
                 if (await confirm(context, 'Log out?', 'Drafts saved on this phone are kept.', ok: 'Log out') && context.mounted) {

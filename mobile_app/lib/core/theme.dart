@@ -53,6 +53,9 @@ class AppRadius {
   static const sheet = 24.0;
 }
 
+/// Every explicit text style keeps Noto Sans Gujarati as fallback for Gujarati names.
+const _gu = [AppFonts.gujarati];
+
 class AppTheme {
   AppTheme._();
 
@@ -123,7 +126,7 @@ class AppTheme {
         iconTheme: IconThemeData(color: AppColors.forest),
         actionsIconTheme: IconThemeData(color: AppColors.forest),
         titleTextStyle: TextStyle(
-          fontFamily: AppFonts.heading,
+          fontFamily: AppFonts.heading, fontFamilyFallback: _gu,
           fontWeight: FontWeight.w800,
           fontSize: 21,
           letterSpacing: -0.4,
@@ -156,8 +159,9 @@ class AppTheme {
           foregroundColor: Colors.white,
           disabledBackgroundColor: AppColors.line,
           minimumSize: const Size(48, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: buttonShape,
-          textStyle: const TextStyle(fontFamily: AppFonts.body, fontWeight: FontWeight.w700, fontSize: 15),
+          textStyle: const TextStyle(fontFamily: AppFonts.body, fontFamilyFallback: _gu, fontWeight: FontWeight.w700, fontSize: 15),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -165,16 +169,17 @@ class AppTheme {
           foregroundColor: AppColors.sage,
           backgroundColor: Colors.white,
           minimumSize: const Size(48, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           side: const BorderSide(color: AppColors.line, width: 1.2),
           shape: buttonShape,
-          textStyle: const TextStyle(fontFamily: AppFonts.body, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: AppFonts.body, fontFamilyFallback: _gu, fontWeight: FontWeight.w700),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.sage,
           shape: buttonShape,
-          textStyle: const TextStyle(fontFamily: AppFonts.body, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: AppFonts.body, fontFamilyFallback: _gu, fontWeight: FontWeight.w700),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -183,7 +188,7 @@ class AppTheme {
         elevation: 3,
         highlightElevation: 4,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
-        extendedTextStyle: const TextStyle(fontFamily: AppFonts.body, fontWeight: FontWeight.w700, fontSize: 15),
+        extendedTextStyle: const TextStyle(fontFamily: AppFonts.body, fontFamilyFallback: _gu, fontWeight: FontWeight.w700, fontSize: 15),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
@@ -196,7 +201,7 @@ class AppTheme {
               color: s.contains(WidgetState.selected) ? AppColors.sage : AppColors.muted,
             )),
         labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-              fontFamily: AppFonts.body,
+              fontFamily: AppFonts.body, fontFamilyFallback: _gu,
               fontSize: 12,
               fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
               color: s.contains(WidgetState.selected) ? AppColors.forest : AppColors.muted,
@@ -206,7 +211,7 @@ class AppTheme {
         backgroundColor: Colors.white,
         selectedColor: AppColors.mist,
         checkmarkColor: AppColors.sage,
-        labelStyle: const TextStyle(fontFamily: AppFonts.body, fontWeight: FontWeight.w600, color: AppColors.ink),
+        labelStyle: const TextStyle(fontFamily: AppFonts.body, fontFamilyFallback: _gu, fontWeight: FontWeight.w600, color: AppColors.ink),
         side: const BorderSide(color: AppColors.line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
@@ -215,12 +220,12 @@ class AppTheme {
         unselectedLabelColor: AppColors.muted,
         indicatorColor: AppColors.sage,
         dividerColor: AppColors.line,
-        labelStyle: TextStyle(fontFamily: AppFonts.body, fontWeight: FontWeight.w700),
+        labelStyle: TextStyle(fontFamily: AppFonts.body, fontFamilyFallback: _gu, fontWeight: FontWeight.w700),
       ),
       listTileTheme: const ListTileThemeData(
         iconColor: AppColors.sage,
-        titleTextStyle: TextStyle(fontFamily: AppFonts.body, fontWeight: FontWeight.w600, fontSize: 15, color: AppColors.ink),
-        subtitleTextStyle: TextStyle(fontFamily: AppFonts.body, fontSize: 12.5, color: AppColors.muted),
+        titleTextStyle: TextStyle(fontFamily: AppFonts.body, fontFamilyFallback: _gu, fontWeight: FontWeight.w600, fontSize: 15, color: AppColors.ink),
+        subtitleTextStyle: TextStyle(fontFamily: AppFonts.body, fontFamilyFallback: _gu, fontSize: 12.5, color: AppColors.muted),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : AppColors.muted),
@@ -232,7 +237,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         titleTextStyle: const TextStyle(
-            fontFamily: AppFonts.heading, fontWeight: FontWeight.w800, fontSize: 20, letterSpacing: -0.4, color: AppColors.ink),
+            fontFamily: AppFonts.heading, fontFamilyFallback: _gu, fontWeight: FontWeight.w800, fontSize: 20, letterSpacing: -0.4, color: AppColors.ink),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,

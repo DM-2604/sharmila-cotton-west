@@ -93,3 +93,52 @@ class BrandTitle extends StatelessWidget {
             style: TextStyle(fontSize: size * 0.42, letterSpacing: 2.5, color: taglineColor, fontWeight: FontWeight.w700)),
       ]);
 }
+
+/// Diamond lattice with small rosettes, after the cotton mattress cover print
+/// (design/product-photos/mattress-cover-print.jpg). Drawn, not bundled, so it costs no asset size.
+/// Used as a faint texture over the signature gradient.
+class CoverPattern extends StatelessWidget {
+  final double opacity;
+  final double cell;
+  const CoverPattern({super.key, this.opacity = 0.14, this.cell = 22});
+  @override
+  Widget build(BuildContext context) =>
+      IgnorePointer(child: CustomPaint(painter: _CoverPainter(opacity, cell), size: Size.infinite));
+}
+
+class _CoverPainter extends CustomPainter {
+  final double opacity;
+  final double cell;
+  _CoverPainter(this.opacity, this.cell);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = Colors.white.withValues(alpha: opacity)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final dot = Paint()..color = Colors.white.withValues(alpha: opacity * 1.4);
+    final h = cell / 2;
+    for (var y = -cell; y < size.height + cell; y += cell) {
+      for (var x = -cell; x < size.width + cell; x += cell) {
+        final c = Offset(x + h, y + h);
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, c.dy - h)
+            ..lineTo(c.dx + h, c.dy)
+            ..lineTo(c.dx, c.dy + h)
+            ..lineTo(c.dx - h, c.dy)
+            ..close(),
+          line,
+        );
+        // rosette: four petals around the centre of each diamond
+        for (final o in const [Offset(0, -2.4), Offset(2.4, 0), Offset(0, 2.4), Offset(-2.4, 0)]) {
+          canvas.drawCircle(c + o, 1.5, dot);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoverPainter old) => old.opacity != opacity || old.cell != cell;
+}

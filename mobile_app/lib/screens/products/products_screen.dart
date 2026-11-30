@@ -63,16 +63,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Products'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: TextField(
-              onChanged: (v) => setState(() => _q = v),
-              decoration: const InputDecoration(hintText: 'Search product / ઉત્પાદન', prefixIcon: Icon(Icons.search)),
-            ),
-          ),
-        ),
+        bottom: SearchBarBottom(field: SearchField(hint: 'Search product / ઉત્પાદન', onChanged: (v) => setState(() => _q = v))),
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'products-add',
@@ -90,28 +81,28 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     EmptyState(
                       icon: Icons.inventory_2_outlined,
                       title: _q.isEmpty ? 'No products yet' : 'No match',
-                      message: _q.isEmpty ? 'Add the cotton products you sell.' : null,
+                      message: _q.isEmpty ? 'Add the cotton products you sell.' : 'Try another name, HSN or category.',
                     ),
                   ])
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                     itemCount: list.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
                       final p = list[i];
                       return Panel(
                         onTap: () => _open(p),
-                        padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+                        padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
                         child: Row(children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: NetImage(config.resolveUrl(p.imageUrl), width: 58, height: 58, placeholder: Icons.grass),
+                            borderRadius: BorderRadius.circular(14),
+                            child: NetImage(config.resolveUrl(p.imageUrl), width: 60, height: 60, placeholder: Icons.bed_outlined),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(p.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 2),
+                              Text(p.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                              const SizedBox(height: 3),
                               Text(
                                 [
                                   '${Fmt.money(p.rate)}/${p.unit}',
@@ -124,7 +115,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           ),
                           Column(children: [
                             Switch(value: p.showOnWebsite, onChanged: (v) => _toggle(p, v)),
-                            const Text('Website', style: TextStyle(fontSize: 10, color: AppColors.muted)),
+                            const Text('Website', style: TextStyle(fontSize: 10.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
                           ]),
                         ]),
                       );
