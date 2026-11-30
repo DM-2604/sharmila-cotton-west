@@ -9,6 +9,7 @@ import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
 import { Empty, PageHead } from './ui.jsx';
+import Select from '../../components/Select.jsx';
 
 const EMPTY = { type: 'memory', title: '', caption: '', album: '', image_url: '', product_id: '', taken_on: '', sort_order: 0 };
 
@@ -31,11 +32,11 @@ function GalleryForm({ initial, albums, products, onClose, onSaved }) {
       footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save photo'}</button></>}>
       <form className="form-grid-2" onSubmit={save}>
         <div className="field span-all"><span className="label">Image *</span><ImageField value={f.image_url} onChange={v => setF(s => ({ ...s, image_url: v }))} folder={f.type} /></div>
-        <label className="field"><span>Type</span><select value={f.type} onChange={set('type')}><option value="memory">Memory (Memories page)</option><option value="product">Product photo (Gallery page)</option></select></label>
+        <label className="field"><span>Type</span><Select value={f.type} onChange={set('type')}><option value="memory">Memory (Memories page)</option><option value="product">Product photo (Gallery page)</option></Select></label>
         <label className="field"><span>{f.type === 'memory' ? 'Album' : 'Category / album'}</span><input value={f.album} onChange={set('album')} list="album-list" placeholder={f.type === 'memory' ? 'e.g. Diwali 2026' : 'e.g. Cotton bales'} /><datalist id="album-list">{albums.map(a => <option key={a} value={a} />)}</datalist></label>
         <label className="field"><span>Title</span><input value={f.title} onChange={set('title')} /></label>
         <label className="field"><span>Date taken</span><input type="date" value={f.taken_on} onChange={set('taken_on')} /></label>
-        {f.type === 'product' && <label className="field"><span>Linked product (optional)</span><select value={f.product_id} onChange={set('product_id')}><option value="">None</option>{products.map(p => <option key={p.id} value={p.id}>{biLabel(p.name_gu, p.name)}</option>)}</select></label>}
+        {f.type === 'product' && <label className="field"><span>Linked product (optional)</span><Select value={f.product_id} onChange={set('product_id')}><option value="">None</option>{products.map(p => <option key={p.id} value={p.id}>{biLabel(p.name_gu, p.name)}</option>)}</Select></label>}
         <label className="field"><span>Display order</span><input type="number" value={f.sort_order} onChange={set('sort_order')} /></label>
         <label className="field span-all"><span>Caption</span><textarea rows={2} value={f.caption} onChange={set('caption')} /></label>
         {err && <div className="alert alert-error span-all" role="alert">{err}</div>}

@@ -12,6 +12,7 @@ import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
 import { PageHead, BackButton, useUnsavedGuard } from './ui.jsx';
+import Select from '../../components/Select.jsx';
 
 let rowKey = 1;
 const newRow = () => ({ key: rowKey++, product_id: null, product_text: '', description: '', description_gu: '', hsn: '', gst_rate: 0, qty: '', unit: 'KGS', rate: '' });
@@ -160,11 +161,11 @@ export default function BillForm() {
                   invalid={errs.length > 0 && !f.party_id} />
               </div>
               <label className="field"><span>Bill date *</span><input type="date" value={f.bill_date} onChange={set('bill_date')} required /></label>
-              <label className="field"><span>Payment</span><select value={f.payment_status} onChange={set('payment_status')}><option value="unpaid">Unpaid</option><option value="partial">Partly paid</option><option value="paid">Paid</option></select></label>
+              <label className="field"><span>Payment</span><Select value={f.payment_status} onChange={set('payment_status')}><option value="unpaid">Unpaid</option><option value="partial">Partly paid</option><option value="paid">Paid</option></Select></label>
               {f.party_id && <>
                 <label className="field"><span>GSTIN</span><input value={f.party_gstin} onChange={e => setF(s => ({ ...s, party_gstin: e.target.value.toUpperCase(), party_state_code: /^\d{2}/.test(e.target.value) ? e.target.value.slice(0, 2) : s.party_state_code }))} maxLength={15} /></label>
-                <label className="field"><span>State</span><select value={f.party_state_code} onChange={e => setF(s => ({ ...s, party_state_code: e.target.value, party_state: stateName(e.target.value) }))}>
-                  <option value="">Select</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></label>
+                <label className="field"><span>State</span><Select value={f.party_state_code} onChange={e => setF(s => ({ ...s, party_state_code: e.target.value, party_state: stateName(e.target.value) }))}>
+                  <option value="">Select</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</Select></label>
                 <label className="field"><span>City</span><input value={f.party_city} onChange={set('party_city')} /></label>
                 <label className="field"><span>PIN code</span><input value={f.party_pincode} onChange={set('party_pincode')} inputMode="numeric" maxLength={6} /></label>
                 <label className="field span-2"><span>Address</span><input value={f.party_address} onChange={set('party_address')} /></label>
@@ -193,7 +194,7 @@ export default function BillForm() {
                     </div>
                   </div>
                   <div><span className="ml">Qty</span><input type="number" min="0" step="0.001" inputMode="decimal" value={r.qty} onChange={e => setRow(r.key, { qty: e.target.value })} aria-label={`Quantity, item ${i + 1}`} /></div>
-                  <div><span className="ml">Unit</span><select value={r.unit} onChange={e => setRow(r.key, { unit: e.target.value })} aria-label={`Unit, item ${i + 1}`}>{[...new Set([...UNITS, r.unit])].map(u => <option key={u}>{u}</option>)}</select></div>
+                  <div><span className="ml">Unit</span><Select value={r.unit} onChange={e => setRow(r.key, { unit: e.target.value })} aria-label={`Unit, item ${i + 1}`}>{[...new Set([...UNITS, r.unit])].map(u => <option key={u}>{u}</option>)}</Select></div>
                   <div><span className="ml">Rate (₹)</span><input type="number" min="0" step="0.01" inputMode="decimal" value={r.rate} onChange={e => setRow(r.key, { rate: e.target.value })} aria-label={`Rate, item ${i + 1}`} /></div>
                   <div className="c-amt"><span className="ml">Amount</span><div className="amt">{money(lineAmount(r))}</div></div>
                   <div className="c-del"><button type="button" className="icon-btn" onClick={() => setRows(rs => (rs.length > 1 ? rs.filter(x => x.key !== r.key) : [newRow()]))} aria-label={`Remove item ${i + 1}`}><Icon name="trash" size={18} /></button></div>
@@ -215,15 +216,15 @@ export default function BillForm() {
                 <label className="field"><span>Vehicle no.</span><input value={f.vehicle_no} onChange={e => setF(s => ({ ...s, vehicle_no: e.target.value.toUpperCase() }))} placeholder="GJ09AB1234" /></label>
                 <label className="field"><span>Transporter</span><input value={f.transporter_name} onChange={set('transporter_name')} /></label>
                 <label className="field"><span>Transporter ID</span><input placeholder="GSTIN / TRANSIN" value={f.transporter_id} onChange={e => setF(s => ({ ...s, transporter_id: e.target.value.toUpperCase() }))} maxLength={15} /></label>
-                <label className="field"><span>Mode</span><select value={f.transport_mode} onChange={set('transport_mode')}>{TRANSPORT_MODES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>
+                <label className="field"><span>Mode</span><Select value={f.transport_mode} onChange={set('transport_mode')}>{TRANSPORT_MODES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</Select></label>
                 <label className="field"><span>Distance (km)</span><input type="number" min="0" value={f.distance_km} onChange={set('distance_km')} placeholder="0 = auto on portal" /></label>
                 <label className="field"><span>LR no.</span><input value={f.lr_no} onChange={set('lr_no')} /></label>
                 <label className="field"><span>LR date</span><input type="date" value={f.lr_date} onChange={set('lr_date')} /></label>
                 <span />
                 <label className="field span-2"><span>Ship to (blank = same as customer)</span><textarea rows={2} value={f.ship_to} onChange={set('ship_to')} /></label>
                 <label className="field"><span>Ship-to PIN code</span><input value={f.ship_pincode} onChange={set('ship_pincode')} inputMode="numeric" maxLength={6} /></label>
-                <label className="field"><span>Place of supply</span><select value={f.ship_state_code} onChange={set('ship_state_code')}>
-                  <option value="">As customer</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></label>
+                <label className="field"><span>Place of supply</span><Select value={f.ship_state_code} onChange={set('ship_state_code')}>
+                  <option value="">As customer</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</Select></label>
               </div>
             )}
           </Section>

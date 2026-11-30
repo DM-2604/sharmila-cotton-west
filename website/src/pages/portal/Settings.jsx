@@ -7,6 +7,7 @@ import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
 import Icon from '../../components/Icon.jsx';
 import { PageHead } from './ui.jsx';
+import Select from '../../components/Select.jsx';
 
 const GROUPS = [
   ['Company profile', [['company_name', 'Company name (English)'], ['company_name_gu', 'કંપનીનું નામ (ગુજરાતી)', { lang: 'gu' }], ['tagline', 'Tagline'],
@@ -60,8 +61,8 @@ export default function Settings() {
                   <div className="form-grid-2">
                     {fields.map(([k, label, o = {}]) => (
                       <label key={k} className={`field ${o.span ? 'span-all' : ''}`}><span lang={o.lang}>{label}</span>
-                        {o.state ? <select value={f[k] || ''} onChange={set(k)}><option value="">Select</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select>
-                          : o.lang_select ? <select value={f[k] || 'both'} onChange={set(k)}><option value="both">Both – ગુજરાતી with English below</option><option value="gu">Gujarati only (ગુજરાતી)</option><option value="en">English only</option></select>
+                        {o.state ? <Select value={f[k] || ''} onChange={set(k)}><option value="">Select</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</Select>
+                          : o.lang_select ? <Select value={f[k] || 'both'} onChange={set(k)}><option value="both">Both – ગુજરાતી with English below</option><option value="gu">Gujarati only (ગુજરાતી)</option><option value="en">English only</option></Select>
                           : o.area ? <textarea rows={o.rows || 3} value={f[k] || ''} onChange={set(k)} />
                           : <input value={f[k] || ''} onChange={set(k)} lang={o.lang} />}
                         {o.hint && <span className="hint">{o.hint}</span>}

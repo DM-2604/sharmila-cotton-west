@@ -10,6 +10,7 @@ import { useToast } from '../../components/Toast.jsx';
 import { StatusBadge, PayBadge, EwbBadge, isLocked, openPath } from './badges.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
 import { Avatar, Empty, PageHead, SearchInput } from './ui.jsx';
+import Select from '../../components/Select.jsx';
 
 const partyLabel = p => biLabel(p.name_gu, p.name);
 const remoteParties = q => api('/api/parties', { query: { q } });
@@ -66,18 +67,18 @@ function FilterDrawer({ filters, parties, partyText: initialPartyText, onApply, 
               getLabel={partyLabel} getMeta={p => p.city} placeholder="All customers (type to search)" /></div>
           <div className="two">
             <label className="field"><span>Status</span>
-              <select value={d.status} onChange={set('status')}><option value="">Any</option><option value="final">Final</option><option value="draft">Draft</option><option value="cancelled">Cancelled</option></select></label>
+              <Select value={d.status} onChange={set('status')}><option value="">Any</option><option value="final">Final</option><option value="draft">Draft</option><option value="cancelled">Cancelled</option></Select></label>
             <label className="field"><span>Payment</span>
-              <select value={d.payment_status} onChange={set('payment_status')}><option value="">Any</option><option value="unpaid">Unpaid</option><option value="partial">Partly paid</option><option value="paid">Paid</option></select></label>
+              <Select value={d.payment_status} onChange={set('payment_status')}><option value="">Any</option><option value="unpaid">Unpaid</option><option value="partial">Partly paid</option><option value="paid">Paid</option></Select></label>
             <label className="field"><span>E-way bill</span>
-              <select value={d.eway} onChange={set('eway')}><option value="">Any</option><option value="yes">Generated</option><option value="no">Not generated</option></select></label>
+              <Select value={d.eway} onChange={set('eway')}><option value="">Any</option><option value="yes">Generated</option><option value="no">Not generated</option></Select></label>
             <label className="field"><span>Source</span>
-              <select value={d.source} onChange={set('source')}><option value="">Any</option><option value="web">Website</option><option value="app">Mobile app</option></select></label>
+              <Select value={d.source} onChange={set('source')}><option value="">Any</option><option value="web">Website</option><option value="app">Mobile app</option></Select></label>
             <label className="field"><span>Min amount (₹)</span><input type="number" min="0" value={d.min} onChange={set('min')} inputMode="decimal" /></label>
             <label className="field"><span>Max amount (₹)</span><input type="number" min="0" value={d.max} onChange={set('max')} inputMode="decimal" /></label>
           </div>
           <label className="field"><span>Sort</span>
-            <select value={d.sort} onChange={set('sort')}><option value="">Newest first</option><option value="date_asc">Oldest first</option><option value="total_desc">Highest total</option><option value="total_asc">Lowest total</option></select></label>
+            <Select value={d.sort} onChange={set('sort')}><option value="">Newest first</option><option value="date_asc">Oldest first</option><option value="total_desc">Highest total</option><option value="total_asc">Lowest total</option></Select></label>
         </form>
         <footer>
           <button type="button" className="btn btn-ghost" onClick={() => { setPartyText(''); setD(s => ({ ...Object.fromEntries(KEYS.map(k => [k, ''])), q: s.q, limit: s.limit })); }}>Clear all</button>
@@ -244,8 +245,8 @@ export default function Bills() {
         <div className="pager">
           <span>{int(data?.count)} bills · page {page} of {Math.max(pages, 1)}</span>
           <div className="btns">
-            <select className="input" value={filters.limit || '25'} onChange={e => apply({ ...filters, limit: e.target.value })} aria-label="Rows per page">
-              {[25, 50, 100, 200].map(n => <option key={n} value={n}>{n} per page</option>)}</select>
+            <Select className="input" value={filters.limit || '25'} onChange={e => apply({ ...filters, limit: e.target.value })} aria-label="Rows per page">
+              {[25, 50, 100, 200].map(n => <option key={n} value={n}>{n} per page</option>)}</Select>
             <button className="btn btn-ghost btn-sm btn-icon" disabled={page <= 1} onClick={() => apply({ ...filters, page: String(page - 1) }, true)} aria-label="Previous page"><Icon name="left" size={16} /></button>
             <button className="btn btn-ghost btn-sm btn-icon" disabled={page >= pages} onClick={() => apply({ ...filters, page: String(page + 1) }, true)} aria-label="Next page"><Icon name="right" size={16} /></button>
           </div>

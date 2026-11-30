@@ -12,6 +12,7 @@ import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
 import { Empty, PageHead, SearchInput } from './ui.jsx';
+import Select from '../../components/Select.jsx';
 
 const EMPTY = { name: '', name_gu: '', category: '', description: '', hsn: '', unit: 'KGS', rate: '', gst_rate: '', image_url: '', show_on_website: 1, sort_order: 0 };
 
@@ -37,10 +38,10 @@ function ProductForm({ initial, categories, onClose, onSaved }) {
       <form className="form-grid-2" onSubmit={save}>
         <BiNameFields value={f} onChange={v => setF(s => ({ ...s, name: v.name, name_gu: v.name_gu }))} kind="product" idPrefix="prod" />
         <label className="field"><span>Category</span><input value={f.category} onChange={set('category')} list="cat-list" /><datalist id="cat-list">{categories.map(c => <option key={c} value={c} />)}</datalist></label>
-        <label className="field"><span>Unit</span><select value={f.unit} onChange={set('unit')}>{[...new Set([...UNITS, f.unit])].map(u => <option key={u}>{u}</option>)}</select></label>
+        <label className="field"><span>Unit</span><Select value={f.unit} onChange={set('unit')}>{[...new Set([...UNITS, f.unit])].map(u => <option key={u}>{u}</option>)}</Select></label>
         <label className="field"><span>Default rate (₹)</span><input type="number" min="0" step="0.01" value={f.rate} onChange={set('rate')} /></label>
         <label className="field"><span>HSN code <span className="muted" style={{ fontWeight: 400 }}>(needed for e-way bill)</span></span><input value={f.hsn} onChange={set('hsn')} inputMode="numeric" maxLength={8} /></label>
-        <label className="field"><span>GST %</span><select value={String(f.gst_rate || 0)} onChange={set('gst_rate')}>{['0', '0.25', '1.5', '3', '5', '12', '18', '28'].map(r => <option key={r} value={r}>{r}%</option>)}</select></label>
+        <label className="field"><span>GST %</span><Select value={String(f.gst_rate || 0)} onChange={set('gst_rate')}>{['0', '0.25', '1.5', '3', '5', '12', '18', '28'].map(r => <option key={r} value={r}>{r}%</option>)}</Select></label>
         <label className="field"><span>Display order</span><input type="number" value={f.sort_order} onChange={set('sort_order')} /></label>
         <label className="field span-all"><span>Description (shown on the website)</span><textarea rows={3} value={f.description} onChange={set('description')} /></label>
         <div className="field span-all"><span className="label">Product image</span><ImageField value={f.image_url} onChange={v => setF(s => ({ ...s, image_url: v }))} folder="product" /></div>

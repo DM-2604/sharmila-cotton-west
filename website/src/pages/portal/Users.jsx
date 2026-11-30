@@ -9,6 +9,7 @@ import { useAuth } from '../../components/AuthContext.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
 import { Avatar, PageHead } from './ui.jsx';
+import Select from '../../components/Select.jsx';
 
 export default function Users() {
   usePortalTitle('Users');
@@ -37,8 +38,8 @@ export default function Users() {
                   <td className="stack-title"><div className="party-cell"><Avatar name={u.name} tone={u.id === me.id ? 0 : (k % 3) + 1} /><div>
                     <div className="cell-main">{u.name}{u.id === me.id && <span className="badge pb pb-sage" style={{ marginLeft: 8 }}>You</span>}</div>
                     <div className="cell-sub">@{u.username}</div></div></div></td>
-                  <td data-label="Role"><select className="input" style={{ width: 'auto', padding: '.4em 2.2em .4em .7em', fontSize: '.85rem' }} value={u.role} disabled={u.id === me.id}
-                    onChange={e => update(u, { role: e.target.value }, 'Role updated')} aria-label={`Role for ${u.name}`}><option value="staff">Staff</option><option value="admin">Admin</option></select></td>
+                  <td data-label="Role"><Select className="input" style={{ width: 'auto', padding: '.4em 2.2em .4em .7em', fontSize: '.85rem' }} value={u.role} disabled={u.id === me.id}
+                    onChange={e => update(u, { role: e.target.value }, 'Role updated')} aria-label={`Role for ${u.name}`}><option value="staff">Staff</option><option value="admin">Admin</option></Select></td>
                   <td data-label="Status">{u.active ? <span className="badge pb pb-leaf">Active</span> : <span className="badge pb pb-rose">Disabled</span>}</td>
                   <td data-label="Added">{date(u.created_at)}</td>
                   <td className="stack-actions"><div className="row-actions">
@@ -75,7 +76,7 @@ function AddUser({ onClose, onSaved }) {
         <label className="field"><span>Name *</span><input value={f.name} onChange={set('name')} required /></label>
         <label className="field"><span>Username *</span><input value={f.username} onChange={set('username')} autoCapitalize="none" required /></label>
         <label className="field"><span>Password * (min. 8)</span><input type="password" value={f.password} onChange={set('password')} autoComplete="new-password" required /></label>
-        <label className="field"><span>Role</span><select value={f.role} onChange={set('role')}><option value="staff">Staff</option><option value="admin">Admin</option></select></label>
+        <label className="field"><span>Role</span><Select value={f.role} onChange={set('role')}><option value="staff">Staff</option><option value="admin">Admin</option></Select></label>
         {err && <div className="alert alert-error span-all" role="alert">{err}</div>}
         <button hidden />
       </form>

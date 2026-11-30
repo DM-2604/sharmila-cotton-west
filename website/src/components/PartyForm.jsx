@@ -4,6 +4,7 @@ import BiNameFields from './BiNameFields.jsx';
 import { api } from '../lib/api.js';
 import { STATES, stateName } from '../lib/states.js';
 import { isGujarati } from '../lib/text.js';
+import Select from './Select.jsx';
 
 const EMPTY = { name: '', name_gu: '', gstin: '', address: '', city: '', state: '', state_code: '', pincode: '', phone: '', email: '' };
 
@@ -47,8 +48,8 @@ export default function PartyForm({ initial, onClose, onSaved, title }) {
         <label className="field span-all"><span>Address</span><textarea rows={2} value={f.address} onChange={set('address')} /></label>
         <label className="field"><span>City</span><input value={f.city} onChange={set('city')} /></label>
         <label className="field"><span>State</span>
-          <select value={f.state_code} onChange={e => setF(s => ({ ...s, state_code: e.target.value, state: stateName(e.target.value) }))}>
-            <option value="">Select state</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></label>
+          <Select value={f.state_code} onChange={e => setF(s => ({ ...s, state_code: e.target.value, state: stateName(e.target.value) }))}>
+            <option value="">Select state</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</Select></label>
         <label className="field"><span>PIN code</span><input value={f.pincode} onChange={set('pincode')} inputMode="numeric" maxLength={6} /></label>
         <label className="field"><span>Email</span><input type="email" value={f.email} onChange={set('email')} /></label>
         {err && <div className="alert alert-error span-all" role="alert">{err}</div>}
