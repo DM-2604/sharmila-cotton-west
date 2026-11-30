@@ -88,10 +88,12 @@ export default function PortalLayout() {
     document.addEventListener('keydown', esc); return () => document.removeEventListener('keydown', esc);
   }, [open]);
   const toggleMini = () => setCollapsed(c => { store.set('scw_side', c ? 'full' : 'mini'); return !c; });
+  // Form pages have their own sticky save bar on mobile, so the bottom navigation is hidden there.
+  const formPage = /^\/portal\/bills\/(new|\d+\/edit)\/?$/.test(pathname);
   const isActive = (to, isA) => isA && !(to === '/portal/bills' && pathname === '/portal/bills/new');
 
   return (
-    <div className={`portal ${collapsed ? 'mini' : ''}`}>
+    <div className={`portal ${collapsed ? 'mini' : ''} ${formPage ? 'form-page' : ''}`}>
       {open && <div className="scrim no-print" onClick={() => setOpen(false)} />}
       <aside className={`sidebar no-print ${open ? 'open' : ''}`} aria-label="Main menu">
         <div className="side-brand">

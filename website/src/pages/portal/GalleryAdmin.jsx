@@ -8,6 +8,7 @@ import ImageField from '../../components/ImageField.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
+import { Empty, PageHead } from './ui.jsx';
 
 const EMPTY = { type: 'memory', title: '', caption: '', album: '', image_url: '', product_id: '', taken_on: '', sort_order: 0 };
 
@@ -57,24 +58,32 @@ export default function GalleryAdmin() {
     if (!window.confirm('Delete this photo from the website?')) return;
     try { await api(`/api/gallery/${g.id}`, { method: 'DELETE' }); toast('Photo deleted'); reload(); } catch (e) { toast(e.message, true); }
   }
+  const counts = { memory: list.filter(g => g.type === 'memory').length, product: list.filter(g => g.type === 'product').length };
   return (
     <>
-      <div className="page-title"><h1>Gallery &amp; memories</h1>
-        <div className="actions"><button className="btn btn-primary btn-sm" onClick={() => setEdit({ type: type || 'memory' })}><Icon name="plus" size={16} /> Add photo</button></div></div>
-      <div className="chips" role="group" aria-label="Filter by type" style={{ marginBottom: 16 }}>
-        {[['', 'All'], ['memory', 'Memories'], ['product', 'Product photos']].map(([v, l]) => <button key={v} className="chip" aria-pressed={type === v} onClick={() => setType(v)}>{l}</button>)}
+      <PageHead title="Gallery & memories" sub="Product photos show on the Gallery page; memories on the Memories page.">
+        <button className="btn btn-primary btn-sm" onClick={() => setEdit({ type: type || 'memory' })}><Icon name="plus" size={16} /> Add photo</button>
+      </PageHead>
+      <div className="toolbar">
+        <div className="seg" role="group" aria-label="Filter by type">
+          {[['', 'All'], ['memory', 'Memories'], ['product', 'Product photos']].map(([v, l]) => <button key={v} type="button" aria-pressed={type === v} onClick={() => setType(v)}>{l}</button>)}
+        </div>
+        {!type && list.length > 0 && <span className="muted" style={{ fontSize: '.84rem', marginLeft: 'auto', paddingRight: 8 }}>{counts.product} product · {counts.memory} memories</span>}
       </div>
-      {error && <div className="alert alert-error">{error.message}</div>}
-      {loading && !list.length ? <div className="spinner" /> : !list.length ? <div className="card muted" style={{ textAlign: 'center' }}>No photos yet. Add product photos for the Gallery page and memories for the Memories page.</div> : (
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error.message}</div>}
+      {loading && !list.length ? <div className="spinner" /> : !list.length ? (
+        <div className="card"><Empty icon="image" title="No photos yet" action={<button className="btn btn-primary btn-sm" onClick={() => setEdit({ type: type || 'memory' })}><Icon name="plus" size={16} /> Add photo</button>}>
+          Add product photos for the Gallery page and memories for the Memories page.</Empty></div>
+      ) : (
         <div className="gallery-admin">
           {list.map(g => (
             <div className="g-card" key={g.id}>
-              <img src={g.image_url} alt={g.title || ''} loading="lazy" />
-              <div className="b"><span className={`badge ${g.type === 'memory' ? 'badge-gold' : 'badge-indigo'}`} style={{ alignSelf: 'flex-start' }}>{g.type === 'memory' ? 'Memory' : 'Product'}</span>
-                <b>{g.title || <span className="muted">Untitled</span>}</b>
-                <span className="muted">{[g.album, date(g.taken_on)].filter(Boolean).join(' · ')}</span></div>
-              <div className="acts"><button className="btn btn-ghost btn-sm" onClick={() => setEdit(g)}><Icon name="edit" size={16} /> Edit</button>
-                <button className="btn btn-danger btn-sm" onClick={() => del(g)} aria-label="Delete photo"><Icon name="trash" size={16} /></button></div>
+              <div className="img"><img src={g.image_url} alt={g.title || ''} loading="lazy" />
+                <span className={`badge pb ${g.type === 'memory' ? 'pb-sand' : 'pb-sage'}`}>{g.type === 'memory' ? 'Memory' : 'Product'}</span></div>
+              <div className="b"><b>{g.title || <span className="muted">Untitled</span>}</b>
+                <span className="muted">{[g.album, date(g.taken_on)].filter(Boolean).join(' · ') || '—'}</span></div>
+              <div className="acts"><button className="btn btn-ghost btn-sm" style={{ flex: 1 }} onClick={() => setEdit(g)}><Icon name="edit" size={15} /> Edit</button>
+                <button className="btn btn-danger btn-sm btn-icon" onClick={() => del(g)} aria-label="Delete photo" title="Delete"><Icon name="trash" size={16} /></button></div>
             </div>
           ))}
         </div>

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useApi, useDebounced } from '../../lib/useApi.js';
 import { money } from '../../lib/format.js';
@@ -10,6 +11,7 @@ import BiNameFields from '../../components/BiNameFields.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
+import { Empty, PageHead, SearchInput } from './ui.jsx';
 
 const EMPTY = { name: '', name_gu: '', category: '', description: '', hsn: '', unit: 'KGS', rate: '', gst_rate: '', image_url: '', show_on_website: 1, sort_order: 0 };
 
@@ -53,10 +55,12 @@ function ProductForm({ initial, categories, onClose, onSaved }) {
 export default function Products() {
   usePortalTitle('Products');
   const toast = useToast();
+  const [sp, setSp] = useSearchParams();
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
   const { data, loading, error, reload, setData } = useApi('/api/products', { query: { q: dq.trim() || undefined } });
   const [edit, setEdit] = useState(null);
+  useEffect(() => { if (sp.get('new')) { setEdit({}); setSp({}, { replace: true }); } }, [sp, setSp]);
   const all = data || [];
   const words = searchKey(q).split(' ').filter(Boolean);
   const list = all.filter(p => { const h = searchKey(`${p.name} ${p.name_gu || ''} ${p.category || ''} ${p.hsn || ''}`); return words.every(w => h.includes(w)); });
@@ -71,35 +75,45 @@ export default function Products() {
     if (!window.confirm(`Delete product “${p.name}”?`)) return;
     try { await api(`/api/products/${p.id}`, { method: 'DELETE' }); toast('Product deleted'); reload(); } catch (e) { toast(e.message, true); }
   }
+  const missingHsn = all.filter(p => !p.hsn).length;
   return (
     <>
-      <div className="page-title"><h1>Products</h1>
-        <div className="actions"><button className="btn btn-primary btn-sm" onClick={() => setEdit({})}><Icon name="plus" size={16} /> New product</button></div></div>
-      <div className="card" style={{ marginBottom: 16 }}>
-        <label className="field"><span>Search (Gujarati or English, category, HSN)</span><input type="search" value={q} onChange={e => setQ(e.target.value)} lang="gu" /></label>
+      <PageHead title="Products" sub={data ? `${all.length} product${all.length === 1 ? '' : 's'}${missingHsn ? ` · ${missingHsn} without HSN` : ''}` : 'Products for bills and the website'}>
+        <button className="btn btn-primary btn-sm" onClick={() => setEdit({})}><Icon name="plus" size={16} /> New product</button>
+      </PageHead>
+      <div className="toolbar">
+        <SearchInput value={q} onChange={e => setQ(e.target.value)} placeholder="Search name (ગુજરાતી / English), category, HSN" label="Search products" />
       </div>
-      {error && <div className="alert alert-error">{error.message}</div>}
-      <div className="table-wrap">
-        <table className="tbl">
-          <thead><tr><th /><th>Name</th><th>Category</th><th>HSN</th><th>Unit</th><th className="num">Rate (₹)</th><th className="num">GST</th><th>On website</th><th /></tr></thead>
-          <tbody>
-            {loading && !all.length ? <tr><td colSpan={9}><div className="spinner" /></td></tr>
-              : !list.length ? <tr><td colSpan={9} className="muted" style={{ textAlign: 'center', padding: 30 }}>{q ? 'No products match.' : 'No products yet.'}</td></tr>
-              : list.map(p => (
-                <tr key={p.id}>
-                  <td>{p.image_url ? <img className="thumb" src={p.image_url} alt="" /> : <div className="thumb" />}</td>
-                  <td><span className="one-line" title={biLabel(p.name_gu, p.name)}>{biLabel(p.name_gu, p.name)}</span></td>
-                  <td>{p.category}</td><td>{p.hsn || <span className="badge badge-rose">Missing</span>}</td><td>{p.unit}</td>
-                  <td className="num">{money(p.rate)}</td><td className="num">{p.gst_rate}%</td>
-                  <td><label className="switch"><input type="checkbox" checked={!!p.show_on_website} onChange={() => toggleWeb(p)} aria-label={`Show ${p.name} on website`} /><span /></label></td>
-                  <td><div className="row-actions">
-                    <button className="btn btn-ghost btn-sm" onClick={() => setEdit(p)} aria-label={`Edit ${p.name}`}><Icon name="edit" size={16} /></button>
-                    <button className="btn btn-danger btn-sm" onClick={() => del(p)} aria-label={`Delete ${p.name}`}><Icon name="trash" size={16} /></button>
-                  </div></td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error.message}</div>}
+      <div className="table-card">
+        <div className="table-wrap">
+          <table className="tbl tbl-stack">
+            <thead><tr><th>Product</th><th>Category</th><th>HSN</th><th>Unit</th><th className="num">Rate (₹)</th><th className="num">GST</th><th>On website</th><th className="num">Actions</th></tr></thead>
+            <tbody>
+              {loading && !all.length ? <tr><td colSpan={8}><div className="spinner" /></td></tr>
+                : !list.length ? <tr><td colSpan={8}><Empty icon="box" title={q ? 'No products match' : 'No products yet'}
+                    action={!q && <button className="btn btn-primary btn-sm" onClick={() => setEdit({})}><Icon name="plus" size={16} /> Add first product</button>}>
+                    {q ? 'Try another word or the other script.' : 'Products fill bill items with rate, HSN and GST in one click.'}</Empty></td></tr>
+                : list.map(p => (
+                  <tr key={p.id}>
+                    <td className="stack-title"><div className="party-cell">
+                      {p.image_url ? <img className="thumb" src={p.image_url} alt="" /> : <span className="thumb thumb-empty"><Icon name="box" size={18} /></span>}
+                      <div style={{ minWidth: 0 }}><span className="one-line cell-main" title={biLabel(p.name_gu, p.name)}>{biLabel(p.name_gu, p.name)}</span></div></div></td>
+                    <td data-label="Category">{p.category || '—'}</td>
+                    <td data-label="HSN">{p.hsn || <span className="badge pb pb-rose">Missing</span>}</td>
+                    <td data-label="Unit">{p.unit}</td>
+                    <td data-label="Rate (₹)" className="num">{money(p.rate)}</td>
+                    <td data-label="GST" className="num">{p.gst_rate}%</td>
+                    <td data-label="On website"><label className="switch"><input type="checkbox" checked={!!p.show_on_website} onChange={() => toggleWeb(p)} aria-label={`Show ${p.name} on website`} /><span /></label></td>
+                    <td className="stack-actions"><div className="row-actions">
+                      <button className="btn btn-ghost btn-sm" onClick={() => setEdit(p)} aria-label={`Edit ${p.name}`}><Icon name="edit" size={15} /> Edit</button>
+                      <button className="btn btn-danger btn-sm btn-icon" onClick={() => del(p)} aria-label={`Delete ${p.name}`} title="Delete"><Icon name="trash" size={16} /></button>
+                    </div></td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       {edit && <ProductForm initial={edit} categories={categories} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); toast('Product saved'); reload(); }} />}
     </>

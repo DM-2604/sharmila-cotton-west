@@ -71,7 +71,7 @@ export default function Login() {
         {err && <div className="alert alert-error" role="alert">{err}</div>}
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Logging in…' : <>Log in <Icon name="arrow" size={18} /></>}</button>
       </form>
-      <p className="help">Forgot your password? Ask an administrator to reset it. · <a href="/">Back to website</a></p>
+      <p className="help">Forgot your password? Ask an administrator to reset it.<br /><a href="/">← Back to website</a></p>
     </AuthShell>
   );
 }

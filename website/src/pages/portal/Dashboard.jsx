@@ -10,6 +10,9 @@ import { biLabel } from '../../lib/text.js';
 import { StatusBadge, PayBadge, openPath } from './badges.jsx';
 import { Avatar, Empty, Loading } from './ui.jsx';
 
+// Dashboard tiles: whole rupees (full amount with paise in the tooltip); crores in short form so it always fits.
+const kpiMoney = v => (Math.abs(Number(v) || 0) >= 1e7 ? inrShort(v) : '₹' + int(v));
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -124,7 +127,7 @@ function RevenueChart({ data }) {
 }
 
 // ─── KPI stat card ─────────────────────────────────────────────────────────
-function KpiCard({ label, value, sub, icon, tone, to, featured }) {
+function KpiCard({ label, value, title, sub, icon, tone, to, featured }) {
   const C = to ? Link : 'div';
   return (
     <C className={`dash-kpi${featured ? ' featured' : ''}${to ? ' link' : ''}`} {...(to ? { to } : {})}>
@@ -133,7 +136,7 @@ function KpiCard({ label, value, sub, icon, tone, to, featured }) {
       </div>
       <div className="dash-kpi__body">
         <div className="dash-kpi__label">{label}</div>
-        <div className="dash-kpi__value">{value}</div>
+        <div className="dash-kpi__value" title={title}>{value}</div>
         {sub && <div className="dash-kpi__sub">{sub}</div>}
       </div>
     </C>
@@ -207,14 +210,14 @@ export default function Dashboard() {
         <KpiCard
           featured
           label="Today's Revenue"
-          value={inr(d.today.total)}
+          value={kpiMoney(d.today.total)} title={inr(d.today.total)}
           sub={`${int(d.today.bills)} bill${d.today.bills === 1 ? '' : 's'} today`}
           icon="rupee"
           tone="gold"
         />
         <KpiCard
           label="This Month"
-          value={inr(d.month.total)}
+          value={kpiMoney(d.month.total)} title={inr(d.month.total)}
           sub={
             delta !== null
               ? <span className={delta >= 0 ? 'up' : 'dn'}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% vs last month</span>
@@ -225,14 +228,14 @@ export default function Dashboard() {
         />
         <KpiCard
           label="All-Time Revenue"
-          value={inr(d.all_time.total)}
+          value={kpiMoney(d.all_time.total)} title={inr(d.all_time.total)}
           sub={`${int(d.all_time.bills)} total bills`}
           icon="chart"
           tone="leaf"
         />
         <KpiCard
           label="Unpaid Amount"
-          value={inr(d.all_time.unpaid)}
+          value={kpiMoney(d.all_time.unpaid)} title={inr(d.all_time.unpaid)}
           sub="Unpaid & partly paid"
           icon="wallet"
           tone="rose"
@@ -375,7 +378,7 @@ export default function Dashboard() {
               <span className="dash-qa__icon"><Icon name="wallet" size={20} /></span>
               <div>
                 <b>Unpaid Bills</b>
-                <small>Follow up payments</small>
+                <small>Follow up</small>
               </div>
             </Link>
             <Link className="dash-qa" to="/portal/bills?status=draft">
@@ -383,6 +386,13 @@ export default function Dashboard() {
               <div>
                 <b>Drafts</b>
                 <small>Finish &amp; finalise</small>
+              </div>
+            </Link>
+            <Link className="dash-qa" to="/portal/bills?eway=no&min=50000&status=final">
+              <span className="dash-qa__icon"><Icon name="truck" size={20} /></span>
+              <div>
+                <b>E-way pending</b>
+                <small>Bills ≥ ₹50,000</small>
               </div>
             </Link>
             <Link className="dash-qa" to="/portal/inquiries">

@@ -3,75 +3,85 @@
 <head>
 <meta charset="utf-8">
 <title>Sharmila Cotton West — Tax Invoice (Design)</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-  /* Reference bill design. The website print view and the Flutter PDF follow this layout. */
-  :root{--cotton:#FBF8F2;--linen:#F1EAD9;--indigo:#1F3A5F;--indigo-deep:#13243D;--gold:#C8963E;--leaf:#4F7A4A;--seed:#6B4E3D;--ink:#1B1F27;--muted:#6B7280;--line:#E3DCCB}
+  /* Reference bill design (theme: white-first, muted earthy sage — see website/src/styles/bill.css).
+     The website print view and the Flutter PDF follow this layout. No Bags column. */
   @page{size:A4;margin:0}
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:Inter,Arial,sans-serif;color:var(--ink);font-size:9.5pt;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .page{width:210mm;min-height:297mm;padding:0 0 10mm;position:relative;overflow:hidden;background:#fff}
-  .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-  .wm{position:absolute;top:118mm;left:0;right:0;text-align:center;font:700 92pt 'Playfair Display',serif;color:rgba(200,150,62,.08);transform:rotate(-22deg);pointer-events:none}
+  html,body{margin:0;background:#fff}
+/* Bill print layout — reproduces design/bill-template.html (theme "Cloud & Sage"), scoped under .page */
+.page{--line:#E2DDD6;--b-sage:#5C7A6B;--b-sage-600:#3E5548;--b-mist:#EAEDEA;--b-forest:#1C2018;--b-sand:#A8722A;--b-sand-100:#F3E8D4;--b-cloud:#F7F6F3;--b-ink:#1A1714;--b-muted:#7A7268;--b-leaf:#27865A;
+  width:210mm;min-height:297mm;padding:0;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#fff;color:var(--b-ink);
+  font-family:'Plus Jakarta Sans','Noto Sans Gujarati',Arial,sans-serif;font-size:9.3pt;line-height:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-align:left}
+.page *{box-sizing:border-box;margin:0;padding:0}
+.page .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.page .wm{position:absolute;top:118mm;left:0;right:0;text-align:center;font:800 88pt 'Plus Jakarta Sans',sans-serif;letter-spacing:4px;color:rgba(92,122,107,.07);transform:rotate(-22deg);pointer-events:none;z-index:0}
+.page .wm.cancel{color:rgba(192,64,74,.12)}
+.page header{background:var(--b-sage);color:#fff;padding:7.5mm 12mm 6mm;display:flex;justify-content:space-between;gap:10mm;position:relative}
+.page header::after{content:"";position:absolute;left:0;right:0;bottom:-2mm;height:2mm;background:var(--b-sand)}
+.page .brand{display:flex;gap:5mm;align-items:center}
+.page .logo{width:17mm;height:17mm;border-radius:4.5mm;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 1mm 3mm rgba(26,23,20,.12)}
+.page .brand h1{font:800 20pt/1.05 'Plus Jakarta Sans',sans-serif;letter-spacing:.2px;color:#fff}
+.page .brand .name-gu{font:600 12pt/1.3 'Noto Sans Gujarati',sans-serif;color:#fff;margin-top:1mm}
+.page .party .n-sub{font-size:8.6pt;color:var(--b-muted);margin-top:.4mm}
+.page [lang=gu]{font-family:'Noto Sans Gujarati','Plus Jakarta Sans',sans-serif}
+.page .brand .tag{color:var(--b-sand-100);font-size:8pt;font-weight:600;letter-spacing:2.2px;text-transform:uppercase;margin-top:1.5mm}
+.page .brand .addr{font-size:8.2pt;opacity:.92;margin-top:2mm;line-height:1.45}
+.page .doc{text-align:right;flex:none}
+.page .doc .t{font:800 14.5pt 'Plus Jakarta Sans',sans-serif;letter-spacing:1px}
+.page .doc .copy{display:inline-block;margin-top:2mm;border:1px solid rgba(255,255,255,.55);border-radius:10px;padding:.8mm 3mm;font-size:7.2pt;font-weight:600;letter-spacing:1px;text-transform:uppercase}
+.page .doc .gst{margin-top:3mm;font-size:8.4pt;line-height:1.5}
+.page .body{padding:7mm 12mm 4mm;position:relative;z-index:1;flex:1 0 auto}
+.page .meta{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:3mm;overflow:hidden}
+.page .meta div{padding:2.6mm 3.5mm;border-right:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.page .meta div:nth-child(4n){border-right:0}
+.page .meta div:nth-child(-n+4){border-bottom:1px solid var(--line)}
+.page .lbl{display:block;font-size:6.6pt;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--b-muted);margin-bottom:.8mm}
+.page .meta b{font-weight:700;font-size:9.3pt}
+.page .ewb b{color:var(--b-leaf)}
+.page .parties{display:grid;grid-template-columns:1fr 1fr;gap:5mm;margin-top:4mm}
+.page .party{border:1px solid var(--line);border-radius:3mm;padding:3mm 4mm;background:var(--b-cloud)}
+.page .party h3{font-family:'Plus Jakarta Sans',Arial,sans-serif;font-size:6.8pt;letter-spacing:1.5px;text-transform:uppercase;color:var(--b-sage-600);margin-bottom:1.5mm;font-weight:700}
+.page .party .n{font-weight:700;font-size:11pt;color:var(--b-forest)}
+.page .party p{line-height:1.5;margin-top:1mm;white-space:pre-line}
+.page table{width:100%;border-collapse:collapse}
+.page .items{margin-top:4mm}
+.page .items th{background:var(--b-sage);color:#fff;font-weight:700;font-size:7.3pt;text-transform:uppercase;letter-spacing:.6px;padding:2.6mm 2.5mm;text-align:left}
+.page .items th.num{text-align:right}
+.page .items th:first-child{border-top-left-radius:2mm}.page .items th:last-child{border-top-right-radius:2mm}
+.page .items td{padding:2.3mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
+.page .items tbody tr:nth-child(even) td{background:#FAF9F7}
+.page .items .d small{display:block;color:var(--b-muted);font-size:7.8pt;margin-top:.5mm}
+.page .items tfoot td{font-weight:700;border-top:1.5px solid var(--b-sage);border-bottom:0;padding-top:2.4mm}
+.page .lower{display:grid;grid-template-columns:minmax(0,1fr) 72mm;gap:6mm;margin-top:4mm}
+.page .lower>div{min-width:0}
+.page .words{background:var(--b-mist);border-radius:3mm;padding:3.5mm 4mm}
+.page .words b{font-weight:700;color:var(--b-forest)}
+.page .hsn{margin-top:3mm;font-size:7.9pt;table-layout:fixed}
+.page .hsn th{font-size:6.4pt;text-transform:uppercase;letter-spacing:.4px;color:var(--b-muted);font-weight:700;text-align:left;padding:1.5mm 1.6mm;border-bottom:1px solid var(--line)}
+.page .hsn th.num{text-align:right}
+.page .hsn td{padding:1.6mm 1.6mm;border-bottom:1px solid var(--line)}
+.page .hsn th:first-child,.page .hsn td:first-child{padding-left:0}
+.page .hsn th:last-child,.page .hsn td:last-child{padding-right:0}
+.page .hsn tfoot td{font-weight:700;border-bottom:0}
+.page .totals td{padding:1.7mm 0}
+.page .totals td:first-child{color:var(--b-muted)}
+.page .totals .sep td{border-top:1px solid var(--line);padding-top:2.4mm;color:var(--b-ink);font-weight:700}
+.page .grand{margin-top:2.5mm;background:var(--b-sand-100);color:var(--b-forest);border-left:2mm solid var(--b-sand);border-radius:3mm;padding:3.5mm 4mm;display:flex;justify-content:space-between;align-items:center}
+.page .grand span{font-size:7.3pt;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}
+.page .grand b{font:800 15pt 'Plus Jakarta Sans',sans-serif;font-variant-numeric:tabular-nums}
+.page .notes{margin-top:4mm;font-size:8.2pt;line-height:1.5;white-space:pre-line}
+.page .foot{display:grid;grid-template-columns:1fr 1fr 62mm;gap:6mm;margin-top:4.5mm;padding-top:3.5mm;border-top:1px dashed var(--line)}
+.page .foot h4{font-family:'Plus Jakarta Sans',Arial,sans-serif;font-size:6.8pt;letter-spacing:1.5px;text-transform:uppercase;color:var(--b-sage-600);margin-bottom:1.5mm;font-weight:700}
+.page .foot p{line-height:1.55;font-size:8.2pt;white-space:pre-line}
+.page .sign{text-align:right;display:flex;flex-direction:column;justify-content:space-between;min-height:22mm}
+.page .sign .for{font-weight:700;color:var(--b-forest)}
+.page .sign .line{border-top:1px solid var(--b-ink);padding-top:1.2mm;font-size:8pt;color:var(--b-muted)}
+.page .bottom{flex:none;position:relative;z-index:1;height:7mm;background:var(--b-forest);color:#D9D3C8;font-size:7.2pt;display:flex;align-items:center;justify-content:space-between;padding:0 12mm}
+.page .ph{color:var(--b-muted);font-style:italic}
+.page .brand .ph{color:var(--b-sand-100)}
 
-  header{background:var(--indigo);color:#fff;padding:9mm 12mm 7mm;display:flex;justify-content:space-between;gap:10mm;position:relative}
-  header::after{content:"";position:absolute;left:0;right:0;bottom:-2.2mm;height:2.2mm;background:var(--gold)}
-  .brand{display:flex;gap:5mm;align-items:center}
-  .logo{width:17mm;height:17mm;border-radius:50%;background:var(--cotton);display:grid;place-items:center;flex:none}
-  .brand h1{font:700 21pt/1.05 'Playfair Display',serif;letter-spacing:.5px}
-  .brand .tag{color:#E7C98F;font-size:8.5pt;letter-spacing:2.5px;text-transform:uppercase;margin-top:1.5mm}
-  .brand .addr{font-size:8.3pt;opacity:.9;margin-top:2mm;line-height:1.45}
-  .doc{text-align:right;flex:none}
-  .doc .t{font:700 15pt 'Playfair Display',serif;letter-spacing:1px}
-  .doc .copy{display:inline-block;margin-top:2mm;border:1px solid rgba(255,255,255,.5);border-radius:10px;padding:.8mm 3mm;font-size:7.5pt;letter-spacing:1px;text-transform:uppercase}
-  .doc .gst{margin-top:3mm;font-size:8.5pt;line-height:1.5}
 
-  .body{padding:8mm 12mm 0}
-  .meta{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:3mm;overflow:hidden}
-  .meta div{padding:2.6mm 3.5mm;border-right:1px solid var(--line)}
-  .meta div:nth-child(4n){border-right:0}
-  .meta div:nth-child(-n+4){border-bottom:1px solid var(--line)}
-  .lbl{display:block;font-size:6.8pt;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:.8mm}
-  .meta b{font-weight:600;font-size:9.5pt}
-  .ewb b{color:var(--leaf)}
-
-  .parties{display:grid;grid-template-columns:1fr 1fr;gap:5mm;margin-top:5mm}
-  .party{border:1px solid var(--line);border-radius:3mm;padding:3.5mm 4mm;background:var(--cotton)}
-  .party h3{font-size:7pt;letter-spacing:1.5px;text-transform:uppercase;color:var(--seed);margin-bottom:1.5mm}
-  .party .n{font-weight:700;font-size:11pt;color:var(--indigo)}
-  .party p{line-height:1.5;margin-top:1mm}
-
-  table{width:100%;border-collapse:collapse}
-  .items{margin-top:5mm}
-  .items th{background:var(--indigo);color:#fff;font-weight:600;font-size:7.5pt;text-transform:uppercase;letter-spacing:.6px;padding:2.6mm 2.5mm;text-align:left}
-  .items th.num{text-align:right}
-  .items th:first-child{border-top-left-radius:2mm}.items th:last-child{border-top-right-radius:2mm}
-  .items td{padding:2.8mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
-  .items tbody tr:nth-child(even) td{background:#FDFBF7}
-  .items .d small{display:block;color:var(--muted);font-size:7.8pt;margin-top:.5mm}
-  .items tfoot td{font-weight:700;border-top:1.5px solid var(--indigo);border-bottom:0;padding-top:2.4mm}
-
-  .lower{display:grid;grid-template-columns:1fr 72mm;gap:6mm;margin-top:5mm}
-  .words{background:var(--linen);border-radius:3mm;padding:3.5mm 4mm}
-  .words b{font-weight:600;color:var(--indigo)}
-  .hsn{margin-top:4mm;font-size:8pt}
-  .hsn th{font-size:6.8pt;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600;text-align:left;padding:1.5mm 2mm;border-bottom:1px solid var(--line)}
-  .hsn td{padding:1.6mm 2mm;border-bottom:1px solid var(--line)}
-  .totals td{padding:1.7mm 0}
-  .totals td:first-child{color:var(--muted)}
-  .totals .sep td{border-top:1px solid var(--line);padding-top:2.4mm;color:var(--ink);font-weight:600}
-  .grand{margin-top:2.5mm;background:var(--gold);color:#fff;border-radius:3mm;padding:3.5mm 4mm;display:flex;justify-content:space-between;align-items:center}
-  .grand span{font-size:7.5pt;letter-spacing:1.5px;text-transform:uppercase;font-weight:600}
-  .grand b{font:700 15pt Inter,sans-serif;font-variant-numeric:tabular-nums}
-
-  .foot{display:grid;grid-template-columns:1fr 1fr 62mm;gap:6mm;margin-top:6mm;padding-top:4mm;border-top:1px dashed var(--line)}
-  .foot h4{font-size:7pt;letter-spacing:1.5px;text-transform:uppercase;color:var(--seed);margin-bottom:1.5mm}
-  .foot p{line-height:1.55;font-size:8.3pt}
-  .sign{text-align:right;display:flex;flex-direction:column;justify-content:space-between;min-height:26mm}
-  .sign .for{font-weight:600;color:var(--indigo)}
-  .sign .line{border-top:1px solid var(--ink);padding-top:1.2mm;font-size:8pt;color:var(--muted)}
-  .bottom{position:absolute;left:0;right:0;bottom:0;height:7mm;background:var(--indigo-deep);color:#C9D3E3;font-size:7.3pt;display:flex;align-items:center;justify-content:space-between;padding:0 12mm}
-  .ph{color:var(--seed);font-style:italic}
 </style>
 </head>
 <body>
@@ -82,12 +92,12 @@
       <div class="logo" aria-hidden="true">
         <!-- cotton boll mark -->
         <svg width="42" height="42" viewBox="0 0 64 64">
-          <path d="M32 40 L22 56 M32 40 L42 56 M32 40 V58" stroke="#4F7A4A" stroke-width="3" stroke-linecap="round" fill="none"/>
-          <circle cx="22" cy="28" r="11" fill="#fff" stroke="#E3DCCB"/>
-          <circle cx="42" cy="28" r="11" fill="#fff" stroke="#E3DCCB"/>
-          <circle cx="32" cy="18" r="12" fill="#fff" stroke="#E3DCCB"/>
-          <circle cx="32" cy="34" r="10" fill="#fff" stroke="#E3DCCB"/>
-          <path d="M18 42 Q32 50 46 42" stroke="#6B4E3D" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <path d="M32 40 L22 56 M32 40 L42 56 M32 40 V58" stroke="#5C7A6B" stroke-width="3" stroke-linecap="round" fill="none"/>
+          <circle cx="22" cy="28" r="11" fill="#fff" stroke="#E2DDD6"/>
+          <circle cx="42" cy="28" r="11" fill="#fff" stroke="#E2DDD6"/>
+          <circle cx="32" cy="18" r="12" fill="#fff" stroke="#E2DDD6"/>
+          <circle cx="32" cy="34" r="10" fill="#fff" stroke="#E2DDD6"/>
+          <path d="M18 42 Q32 50 46 42" stroke="#A8722A" stroke-width="3" fill="none" stroke-linecap="round"/>
         </svg>
       </div>
       <div>
@@ -133,15 +143,15 @@
     <table class="items">
       <thead><tr>
         <th style="width:9mm">#</th><th>Description of Goods</th>
-        <th class="num" style="width:16mm">Bags</th><th class="num" style="width:28mm">Qty</th>
+        <th class="num" style="width:32mm">Qty</th>
         <th class="num" style="width:22mm">Rate (₹)</th><th class="num" style="width:32mm">Amount (₹)</th>
       </tr></thead>
       <tbody>
-        <tr><td>1</td><td class="d">Cotton Comber Noil<small>Grade A · pressed bales</small></td><td class="num">20</td><td class="num">1,000.50 KGS</td><td class="num">95.00</td><td class="num">95,047.50</td></tr>
-        <tr><td>2</td><td class="d">Cotton Flat Strips<small>Mixed lot</small></td><td class="num">12</td><td class="num">600.00 KGS</td><td class="num">62.00</td><td class="num">37,200.00</td></tr>
-        <tr><td>3</td><td class="d">Cotton Yarn Waste<small>Hard waste</small></td><td class="num">8</td><td class="num">400.00 KGS</td><td class="num">38.50</td><td class="num">15,400.00</td></tr>
+        <tr><td>1</td><td class="d">Cotton Comber Noil<small>Grade A · pressed bales</small></td><td class="num">1,000.50 KGS</td><td class="num">95.00</td><td class="num">95,047.50</td></tr>
+        <tr><td>2</td><td class="d">Cotton Flat Strips<small>Mixed lot</small></td><td class="num">600.00 KGS</td><td class="num">62.00</td><td class="num">37,200.00</td></tr>
+        <tr><td>3</td><td class="d">Cotton Yarn Waste<small>Hard waste</small></td><td class="num">400.00 KGS</td><td class="num">38.50</td><td class="num">15,400.00</td></tr>
       </tbody>
-      <tfoot><tr><td></td><td>Total</td><td class="num">40</td><td class="num">2,000.50 KGS</td><td></td><td class="num">1,47,647.50</td></tr></tfoot>
+      <tfoot><tr><td></td><td>Total</td><td class="num">2,000.50 KGS</td><td></td><td class="num">1,47,647.50</td></tr></tfoot>
     </table>
 
     <div class="lower">
@@ -168,7 +178,7 @@
       <div class="sign"><div class="for">For SHARMILA COTTON WEST</div><div class="line">Authorised Signatory</div></div>
     </div>
   </div>
-  <div class="bottom"><span>This is a computer-generated invoice.</span><span>Page 1 of 1</span></div>
+  <div class="bottom"><span>This is a computer-generated invoice.</span><span>SCW/2026-27/0001</span></div>
 </div>
 </body>
 </html>

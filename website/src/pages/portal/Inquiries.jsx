@@ -4,6 +4,8 @@ import { useApi } from '../../lib/useApi.js';
 import { date } from '../../lib/format.js';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
+import Icon from '../../components/Icon.jsx';
+import { Avatar, Empty, PageHead } from './ui.jsx';
 
 export default function Inquiries() {
   usePortalTitle('Enquiries');
@@ -17,29 +19,36 @@ export default function Inquiries() {
   }
   return (
     <>
-      <div className="page-title"><h1>Website enquiries</h1></div>
-      <div className="chips" role="group" aria-label="Filter" style={{ marginBottom: 16 }}>
-        {[['0', 'Open'], ['1', 'Handled'], ['all', 'All']].map(([v, l]) => <button key={v} className="chip" aria-pressed={show === v} onClick={() => setShow(v)}>{l}</button>)}
+      <PageHead title="Website enquiries" sub="Messages sent from the Contact page." />
+      <div className="toolbar">
+        <div className="seg" role="group" aria-label="Filter">
+          {[['0', 'Open'], ['1', 'Handled'], ['all', 'All']].map(([v, l]) => <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)}>{l}</button>)}
+        </div>
       </div>
-      {error && <div className="alert alert-error">{error.message}</div>}
-      <div className="table-wrap">
-        <table className="tbl">
-          <thead><tr><th>Received</th><th>Name</th><th>Contact</th><th style={{ width: '45%' }}>Message</th><th /></tr></thead>
-          <tbody>
-            {loading && !list.length ? <tr><td colSpan={5}><div className="spinner" /></td></tr>
-              : !list.length ? <tr><td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 30 }}>No enquiries here.</td></tr>
-              : list.map(i => (
-                <tr key={i.id}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{date(i.created_at)}</td>
-                  <td>{i.name}</td>
-                  <td>{i.phone && <div><a href={`tel:${i.phone}`}>{i.phone}</a></div>}{i.email && <div><a href={`mailto:${i.email}`}>{i.email}</a></div>}</td>
-                  <td style={{ whiteSpace: 'pre-line' }}>{i.message}</td>
-                  <td>{i.handled ? <button className="btn btn-ghost btn-sm" onClick={() => mark(i, 0)}>Reopen</button> : <button className="btn btn-leaf btn-sm" onClick={() => mark(i, 1)}>Mark handled</button>}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-      </div>
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error.message}</div>}
+      {loading && !list.length ? <div className="spinner" />
+        : !list.length ? <div className="card"><Empty icon="inbox" title={show === '0' ? 'Inbox zero' : 'No enquiries here'}>{show === '0' ? 'All website enquiries have been handled.' : 'Enquiries from the website appear here.'}</Empty></div>
+        : (
+          <div className="enq-list">
+            {list.map((i, k) => (
+              <article key={i.id} className={`enq ${i.handled ? 'handled' : ''}`}>
+                <Avatar name={i.name} tone={(k % 3) + 1} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><span className="nm">{i.name}</span>
+                    <span className="when">{date(i.created_at)}</span>{i.handled ? <span className="badge pb pb-leaf">Handled</span> : <span className="badge pb pb-sand">Open</span>}</div>
+                  <div className="contact">
+                    {i.phone && <a href={`tel:${i.phone}`}><Icon name="phone" size={15} />{i.phone}</a>}
+                    {i.email && <a href={`mailto:${i.email}`}><Icon name="mail" size={15} />{i.email}</a>}
+                  </div>
+                  <p className="msg">{i.message}</p>
+                </div>
+                <div className="act">{i.handled
+                  ? <button className="btn btn-ghost btn-sm" onClick={() => mark(i, 0)}>Reopen</button>
+                  : <button className="btn btn-primary btn-sm" onClick={() => mark(i, 1)}><Icon name="check" size={15} /> Mark handled</button>}</div>
+              </article>
+            ))}
+          </div>
+        )}
     </>
   );
 }

@@ -8,6 +8,7 @@ import Icon from '../../components/Icon.jsx';
 import { useAuth } from '../../components/AuthContext.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
+import { Avatar, PageHead } from './ui.jsx';
 
 export default function Users() {
   usePortalTitle('Users');
@@ -22,30 +23,35 @@ export default function Users() {
   }
   return (
     <>
-      <div className="page-title"><h1>Users</h1><div className="actions"><button className="btn btn-primary btn-sm" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Add user</button></div></div>
-      <p className="muted">All active users can create and manage bills. Admins can also manage users and company settings.</p>
-      {error && <div className="alert alert-error">{error.message}</div>}
-      <div className="table-wrap">
-        <table className="tbl">
-          <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Added</th><th /></tr></thead>
-          <tbody>
-            {loading && !data ? <tr><td colSpan={6}><div className="spinner" /></td></tr> : (data || []).map(u => (
-              <tr key={u.id}>
-                <td>{u.name}{u.id === me.id && <span className="badge" style={{ marginLeft: 6 }}>You</span>}</td><td>{u.username}</td>
-                <td><select className="input" style={{ width: 'auto', padding: '.35em .5em' }} value={u.role} disabled={u.id === me.id}
-                  onChange={e => update(u, { role: e.target.value }, 'Role updated')} aria-label={`Role for ${u.name}`}><option value="staff">Staff</option><option value="admin">Admin</option></select></td>
-                <td>{u.active ? <span className="badge badge-leaf">Active</span> : <span className="badge badge-rose">Disabled</span>}</td>
-                <td>{date(u.created_at)}</td>
-                <td><div className="row-actions">
-                  <button className="btn btn-ghost btn-sm" onClick={() => setResetFor(u)}>Reset password</button>
-                  {u.id !== me.id && (u.active
-                    ? <button className="btn btn-danger btn-sm" onClick={() => update(u, { active: 0 }, 'User disabled')}>Disable</button>
-                    : <button className="btn btn-leaf btn-sm" onClick={() => update(u, { active: 1 }, 'User enabled')}>Enable</button>)}
-                </div></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <PageHead title="Users" sub="All active users can create and manage bills. Admins can also manage users and company settings.">
+        <button className="btn btn-primary btn-sm" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Add user</button>
+      </PageHead>
+      {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error.message}</div>}
+      <div className="table-card">
+        <div className="table-wrap">
+          <table className="tbl tbl-stack">
+            <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Added</th><th className="num">Actions</th></tr></thead>
+            <tbody>
+              {loading && !data ? <tr><td colSpan={5}><div className="spinner" /></td></tr> : (data || []).map((u, k) => (
+                <tr key={u.id}>
+                  <td className="stack-title"><div className="party-cell"><Avatar name={u.name} tone={u.id === me.id ? 0 : (k % 3) + 1} /><div>
+                    <div className="cell-main">{u.name}{u.id === me.id && <span className="badge pb pb-sage" style={{ marginLeft: 8 }}>You</span>}</div>
+                    <div className="cell-sub">@{u.username}</div></div></div></td>
+                  <td data-label="Role"><select className="input" style={{ width: 'auto', padding: '.4em 2.2em .4em .7em', fontSize: '.85rem' }} value={u.role} disabled={u.id === me.id}
+                    onChange={e => update(u, { role: e.target.value }, 'Role updated')} aria-label={`Role for ${u.name}`}><option value="staff">Staff</option><option value="admin">Admin</option></select></td>
+                  <td data-label="Status">{u.active ? <span className="badge pb pb-leaf">Active</span> : <span className="badge pb pb-rose">Disabled</span>}</td>
+                  <td data-label="Added">{date(u.created_at)}</td>
+                  <td className="stack-actions"><div className="row-actions">
+                    <button className="btn btn-ghost btn-sm" onClick={() => setResetFor(u)}><Icon name="lock" size={15} /> Reset password</button>
+                    {u.id !== me.id && (u.active
+                      ? <button className="btn btn-danger btn-sm" onClick={() => update(u, { active: 0 }, 'User disabled')}>Disable</button>
+                      : <button className="btn btn-soft btn-sm" onClick={() => update(u, { active: 1 }, 'User enabled')}>Enable</button>)}
+                  </div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       {adding && <AddUser onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast('User added'); reload(); }} />}
       {resetFor && <ResetPassword user={resetFor} onClose={() => setResetFor(null)} onSaved={() => { setResetFor(null); toast('Password reset'); }} />}

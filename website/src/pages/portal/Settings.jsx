@@ -5,6 +5,8 @@ import { STATES, stateName } from '../../lib/states.js';
 import { useAuth } from '../../components/AuthContext.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
+import Icon from '../../components/Icon.jsx';
+import { PageHead } from './ui.jsx';
 
 const GROUPS = [
   ['Company profile', [['company_name', 'Company name (English)'], ['company_name_gu', 'કંપનીનું નામ (ગુજરાતી)', { lang: 'gu' }], ['tagline', 'Tagline'],
@@ -37,33 +39,43 @@ export default function Settings() {
       setF(await api('/api/settings', { method: 'PUT', body })); toast('Settings saved');
     } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   }
+  const ICONS = ['building', 'external', 'wallet', 'bill'];
+  const slug = t => t.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
   return (
     <>
-      <div className="page-title"><h1>Settings</h1></div>
-      <ChangePassword />
-      {error && <div className="alert alert-error">{error.message}</div>}
-      {!isAdmin ? <div className="card muted">Only admins can change company settings.</div> : f && (
-        <form onSubmit={save}>
-          {GROUPS.map(([title, fields]) => (
-            <section className="card" key={title}>
-              <h2>{title}</h2>
-              <div className="form-grid-2">
-                {fields.map(([k, label, o = {}]) => (
-                  <label key={k} className={`field ${o.span ? 'span-all' : ''}`}><span lang={o.lang}>{label}</span>
-                    {o.state ? <select value={f[k] || ''} onChange={set(k)}><option value="">Select</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select>
-                      : o.lang_select ? <select value={f[k] || 'both'} onChange={set(k)}><option value="both">Both – ગુજરાતી with English below</option><option value="gu">Gujarati only (ગુજરાતી)</option><option value="en">English only</option></select>
-                      : o.area ? <textarea rows={o.rows || 3} value={f[k] || ''} onChange={set(k)} />
-                      : <input value={f[k] || ''} onChange={set(k)} lang={o.lang} />}
-                    {o.hint && <span className="hint">{o.hint}</span>}
-                  </label>
-                ))}
-              </div>
-            </section>
-          ))}
-          {err && <div className="alert alert-error" role="alert" style={{ marginTop: 16 }}>{err}</div>}
-          <div style={{ marginTop: 16, position: 'sticky', bottom: 12 }}><button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></div>
-        </form>
-      )}
+      <PageHead title="Settings" sub={isAdmin ? 'Company details printed on bills, website text and your password.' : 'Your password.'} />
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Settings sections">
+          <a href="#my-password"><Icon name="lock" size={17} />My password</a>
+          {isAdmin && GROUPS.map(([t], i) => <a key={t} href={`#${slug(t)}`}><Icon name={ICONS[i]} size={17} />{t.replace(/ \(.*\)$/, '')}</a>)}
+        </nav>
+        <div style={{ minWidth: 0 }}>
+          <ChangePassword />
+          {error && <div className="alert alert-error" style={{ marginTop: 16 }}>{error.message}</div>}
+          {!isAdmin ? <div className="card" style={{ marginTop: 18 }}><p className="muted" style={{ margin: 0 }}>Only admins can change company settings.</p></div> : f && (
+            <form onSubmit={save}>
+              {GROUPS.map(([title, fields], i) => (
+                <section className="card" key={title} id={slug(title)} style={{ marginTop: 18 }}>
+                  <div className="card-title"><div className="sec-head"><span className="sec-ic"><Icon name={ICONS[i]} size={19} /></span><div><h2>{title}</h2></div></div></div>
+                  <div className="form-grid-2">
+                    {fields.map(([k, label, o = {}]) => (
+                      <label key={k} className={`field ${o.span ? 'span-all' : ''}`}><span lang={o.lang}>{label}</span>
+                        {o.state ? <select value={f[k] || ''} onChange={set(k)}><option value="">Select</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select>
+                          : o.lang_select ? <select value={f[k] || 'both'} onChange={set(k)}><option value="both">Both – ગુજરાતી with English below</option><option value="gu">Gujarati only (ગુજરાતી)</option><option value="en">English only</option></select>
+                          : o.area ? <textarea rows={o.rows || 3} value={f[k] || ''} onChange={set(k)} />
+                          : <input value={f[k] || ''} onChange={set(k)} lang={o.lang} />}
+                        {o.hint && <span className="hint">{o.hint}</span>}
+                      </label>
+                    ))}
+                  </div>
+                </section>
+              ))}
+              {err && <div className="alert alert-error" role="alert" style={{ marginTop: 16 }}>{err}</div>}
+              <div className="save-bar"><span>Company settings are printed on every new bill.</span><button className="btn btn-primary" disabled={busy}><Icon name="check" size={17} /> {busy ? 'Saving…' : 'Save settings'}</button></div>
+            </form>
+          )}
+        </div>
+      </div>
     </>
   );
 }
@@ -82,15 +94,15 @@ function ChangePassword() {
     catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   }
   return (
-    <form className="card" onSubmit={save}>
-      <h2>My password</h2>
+    <form className="card" onSubmit={save} id="my-password">
+      <div className="card-title"><div className="sec-head"><span className="sec-ic"><Icon name="lock" size={19} /></span><div><h2>My password</h2><p>At least 8 characters.</p></div></div></div>
       <div className="form-grid-3">
         <label className="field"><span>Current password</span><input type="password" value={f.old_password} onChange={set('old_password')} autoComplete="current-password" /></label>
         <label className="field"><span>New password</span><input type="password" value={f.new_password} onChange={set('new_password')} autoComplete="new-password" /></label>
         <label className="field"><span>Confirm new password</span><input type="password" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" /></label>
       </div>
       {err && <div className="alert alert-error" role="alert" style={{ marginTop: 12 }}>{err}</div>}
-      <button className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} disabled={busy}>Change password</button>
+      <button className="btn btn-ghost btn-sm" style={{ marginTop: 16 }} disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
     </form>
   );
 }

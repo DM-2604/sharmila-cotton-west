@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, downloadJson } from '../../lib/api.js';
 import { useApi } from '../../lib/useApi.js';
-import { date, ewb, inr } from '../../lib/format.js';
+import { date, ewb, inr, money, signed } from '../../lib/format.js';
 import { biLabel } from '../../lib/text.js';
 import BillDocument from '../../components/BillDocument.jsx';
 import Modal from '../../components/Modal.jsx';
@@ -11,6 +11,9 @@ import { useToast } from '../../components/Toast.jsx';
 import { useAuth } from '../../components/AuthContext.jsx';
 import { StatusBadge, PayBadge, EwbBadge } from './badges.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
+import { BackButton, FitPage, Loading } from './ui.jsx';
+
+const PAY = [['unpaid', 'Unpaid'], ['partial', 'Partly paid'], ['paid', 'Paid']];
 
 export default function BillView() {
   const { id } = useParams();
@@ -26,10 +29,12 @@ export default function BillView() {
   usePortalTitle(bill ? `Bill ${bill.bill_no}` : 'Bill');
   useEffect(() => { if (bill) document.title = `${bill.bill_no.replace(/\//g, '-')} · ${bill.party_name}`; }, [bill]);
 
-  if (loading && !bill) return <div className="spinner" role="status" aria-label="Loading" />;
-  if (error) return <div className="alert alert-error">{error.message}</div>;
+  if (loading && !bill) return <><div className="ph-back" style={{ marginBottom: 12 }}><BackButton /></div><Loading /></>;
+  if (error) return <><div className="ph-back" style={{ marginBottom: 12 }}><BackButton /></div><div className="alert alert-error">{error.message}</div></>;
   if (!bill) return null;
   const locked = bill.status === 'cancelled' || bill.eway_status === 'generated';
+  const manual = !!Number(bill.tax_manual);
+  const tax = (+bill.cgst || 0) + (+bill.sgst || 0) + (+bill.igst || 0);
 
   async function run(key, fn) {
     setBusy(key);
@@ -37,7 +42,7 @@ export default function BillView() {
   }
   const setPayment = s => run('pay', async () => { setData(await api(`/api/bills/${id}/payment`, { method: 'PATCH', body: { payment_status: s } })); toast('Payment status updated'); });
   const cancel = () => run('cancel', async () => { setData(await api(`/api/bills/${id}/cancel`, { method: 'POST', body: { ewb_cancelled: bill.eway_status === 'generated' } })); setConfirmCancel(false); toast('Bill cancelled'); });
-  const remove = () => run('del', async () => { if (!window.confirm('Delete this draft permanently?')) return; await api(`/api/bills/${id}`, { method: 'DELETE' }); toast('Draft deleted'); nav('/portal/bills'); });
+  const remove = () => run('del', async () => { if (!window.confirm('Delete this draft permanently?')) return; await api(`/api/bills/${id}`, { method: 'DELETE' }); toast('Draft deleted'); nav('/portal/bills', { replace: true }); });
 
   const createEwb = () => run('ewb', async () => {
     setEwbErrors(null);
@@ -51,72 +56,96 @@ export default function BillView() {
   });
   const redownload = () => run('json', async () => { downloadJson(await api(`/api/bills/${id}/eway-json`), `EWB-${bill.bill_no.replace(/\//g, '-')}.json`); });
 
+  const ewbState = bill.status === 'cancelled' ? 'cancelled' : bill.eway_status === 'generated' ? 'done' : (bill.total >= 50000 && bill.status === 'final') ? 'warn' : '';
+
   return (
     <>
-      <div className="page-title no-print">
-        <div>
+      <div className="bv-head no-print">
+        <div className="ph-back"><BackButton fallback="/portal/bills" /></div>
+        <div className="bv-title">
           <h1>{bill.bill_no}</h1>
-          <div className="bill-actions" style={{ marginTop: 6 }}>
-            <StatusBadge s={bill.status} /><PayBadge s={bill.payment_status} /><EwbBadge s={bill.eway_status} no={bill.eway_bill_no} />
-            <span className="muted" style={{ fontSize: '.88rem' }}>{date(bill.bill_date)} · {biLabel(bill.party_name_gu, bill.party_name)} · <b>{inr(bill.total)}</b> · {bill.source === 'app' ? 'from mobile app' : 'from website'}</span>
+          <div className="bv-meta">
+            <StatusBadge s={bill.status} /><PayBadge s={bill.payment_status} />{bill.eway_status && bill.eway_status !== 'none' && <EwbBadge s={bill.eway_status} no={bill.eway_bill_no} />}
+            {manual && <span className="badge pb pb-sand" title="CGST/SGST/IGST amounts were entered by hand">Manual tax</span>}
           </div>
+          <p className="bv-sub">{date(bill.bill_date)} · <span lang="gu">{biLabel(bill.party_name_gu, bill.party_name)}</span> · {bill.source === 'app' ? 'from mobile app' : 'from website'}</p>
         </div>
-        <div className="actions">
-          <Link className="btn btn-ghost btn-sm" to="/portal/bills">All bills</Link>
+        <div className="bv-actions" role="toolbar" aria-label="Bill actions">
           <button className="btn btn-ghost btn-sm" onClick={() => window.print()}><Icon name="print" size={16} /> Print</button>
           <button className="btn btn-ghost btn-sm" onClick={() => window.print()} title="Choose ‘Save as PDF’ in the print dialogue"><Icon name="download" size={16} /> Download PDF</button>
-          {!locked && <Link className="btn btn-ghost btn-sm" to={`/portal/bills/${id}/edit`}><Icon name="edit" size={16} /> Edit</Link>}
-          {bill.status !== 'cancelled' && <button className="btn btn-danger btn-sm" onClick={() => setConfirmCancel(true)}>Cancel bill</button>}
+          {!locked && <Link className="btn btn-primary btn-sm" to={`/portal/bills/${id}/edit`}><Icon name="edit" size={16} /> Edit</Link>}
+          {bill.status !== 'cancelled' && <button className="btn btn-danger btn-sm" onClick={() => setConfirmCancel(true)}><Icon name="close" size={15} /> Cancel bill</button>}
           {isAdmin && bill.status === 'draft' && <button className="btn btn-danger btn-sm" onClick={remove} disabled={busy === 'del'}><Icon name="trash" size={16} /> Delete draft</button>}
         </div>
       </div>
 
-      {bill.status !== 'cancelled' && (
-        bill.eway_status === 'generated' ? (
-          <div className="ewb-cta done no-print">
-            <div><h2>E-way bill {ewb(bill.eway_bill_no)}</h2>
-              <p>Status: generated{bill.eway_bill_date ? ` on ${bill.eway_bill_date}` : ''}{bill.eway_valid_upto ? ` · valid until ${bill.eway_valid_upto}` : ''}</p></div>
-            <Icon name="check" size={32} />
-          </div>
-        ) : (
-          <div className="ewb-cta no-print">
-            <div>
-              <h2>E-way bill</h2>
-              <p>{bill.eway_status === 'json_exported' ? 'JSON exported. Upload it on the portal, then save the 12-digit EWB number here.'
-                : bill.status === 'draft' ? 'Save this bill as final before creating an e-way bill.'
-                : bill.total >= 50000 ? 'This bill is ₹50,000 or more – an e-way bill is required for transport.' : 'Create an e-way bill for this dispatch.'}</p>
-            </div>
-            <div className="bill-actions">
-              {bill.eway_status === 'json_exported' && <>
-                <button className="btn btn-light btn-sm" onClick={redownload} disabled={!!busy}>Download JSON again</button>
-                <button className="btn btn-light btn-sm" onClick={() => setJsonDialog({ portal: 'https://ewaybillgst.gov.in' })}>Enter EWB number</button>
-              </>}
-              <button className="btn btn-gold" onClick={createEwb} disabled={!!busy || bill.status !== 'final'}><Icon name="truck" size={18} /> {busy === 'ewb' ? 'Working…' : 'Create E-Way Bill'}</button>
-            </div>
-          </div>
-        )
-      )}
       {ewbErrors && (
         <div className="alert alert-error no-print" role="alert" style={{ marginBottom: 18 }}>
           <b>The e-way bill cannot be created yet. Please fix:</b>
           <ul>{ewbErrors.map(e => <li key={e}>{e}</li>)}</ul>
-          <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {!locked && <Link className="btn btn-ghost btn-sm" to={`/portal/bills/${id}/edit`}>Edit bill</Link>}
             {isAdmin && <Link className="btn btn-ghost btn-sm" to="/portal/settings">Company settings</Link>}
           </div>
         </div>
       )}
 
-      <div className="card no-print" style={{ marginBottom: 18, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <b>Payment:</b>
-        {['unpaid', 'partial', 'paid'].map(s => (
-          <button key={s} className={`btn btn-sm ${bill.payment_status === s ? 'btn-primary' : 'btn-ghost'}`} disabled={busy === 'pay' || bill.payment_status === s}
-            onClick={() => setPayment(s)} aria-pressed={bill.payment_status === s}>Mark {s === 'partial' ? 'partly paid' : s}</button>
-        ))}
-      </div>
+      <div className="bv-layout">
+        <div className="bill-stage print-area">
+          {settings.data ? <FitPage><BillDocument bill={bill} settings={settings.data} /></FitPage> : <Loading />}
+        </div>
 
-      <div className="bill-stage print-area">
-        {settings.data ? <BillDocument bill={bill} settings={settings.data} /> : <div className="spinner" />}
+        <aside className="bv-side no-print" aria-label="Bill details">
+          <section className={`card ewb-card ${ewbState}`}>
+            <div className="ewb-top">
+              <span className="ic"><Icon name={ewbState === 'done' ? 'check' : 'truck'} size={22} /></span>
+              <div>
+                <h2>{bill.eway_status === 'generated' ? 'E-way bill generated' : 'E-way bill'}</h2>
+                {bill.eway_status === 'generated'
+                  ? <p><b className="ewb-no">{ewb(bill.eway_bill_no)}</b>{bill.eway_bill_date ? <><br />Generated {bill.eway_bill_date}</> : null}{bill.eway_valid_upto ? <><br />Valid until {bill.eway_valid_upto}</> : null}</p>
+                  : <p>{bill.status === 'cancelled' ? 'This bill is cancelled.'
+                    : bill.eway_status === 'json_exported' ? 'JSON exported. Upload it on the portal, then save the 12-digit EWB number here.'
+                    : bill.status === 'draft' ? 'Save this bill as final before creating an e-way bill.'
+                    : bill.total >= 50000 ? 'This bill is ₹50,000 or more, so an e-way bill is required for transport.' : 'Create an e-way bill for this dispatch.'}</p>}
+              </div>
+            </div>
+            {bill.status !== 'cancelled' && bill.eway_status !== 'generated' && (
+              <div className="acts">
+                <button className="btn btn-primary btn-sm" onClick={createEwb} disabled={!!busy || bill.status !== 'final'}><Icon name="truck" size={16} /> {busy === 'ewb' ? 'Working…' : 'Create e-way bill'}</button>
+                {bill.eway_status === 'json_exported' && <>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setJsonDialog({ portal: 'https://ewaybillgst.gov.in' })}>Enter EWB number</button>
+                  <button className="btn btn-ghost btn-sm" onClick={redownload} disabled={!!busy}><Icon name="download" size={15} /> JSON again</button>
+                </>}
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <h2 className="side-h">Payment</h2>
+            <div className="pay-seg" role="group" aria-label="Payment status">
+              {PAY.map(([s, l]) => (
+                <button key={s} className={s} aria-pressed={bill.payment_status === s} disabled={busy === 'pay' || bill.payment_status === s || bill.status === 'cancelled'}
+                  onClick={() => setPayment(s)}>{bill.payment_status === s && <Icon name="check" size={14} stroke={2.4} />}{l}</button>
+              ))}
+            </div>
+          </section>
+
+          <section className="card bv-summary">
+            <h2 className="side-h">Summary</h2>
+            <dl>
+              <div><dt>Customer</dt><dd lang="gu">{biLabel(bill.party_name_gu, bill.party_name)}</dd></div>
+              {bill.party_gstin && <div><dt>GSTIN</dt><dd>{bill.party_gstin}</dd></div>}
+              <div><dt>Bill date</dt><dd>{date(bill.bill_date)}</dd></div>
+              {bill.vehicle_no && <div><dt>Vehicle</dt><dd>{bill.vehicle_no}</dd></div>}
+              <div className="sep"><dt>{tax > 0 ? 'Taxable value' : 'Net value'}</dt><dd className="num">{money(bill.taxable_value)}</dd></div>
+              {+bill.cgst > 0 && <div><dt>CGST</dt><dd className="num">{money(bill.cgst)}</dd></div>}
+              {+bill.sgst > 0 && <div><dt>SGST</dt><dd className="num">{money(bill.sgst)}</dd></div>}
+              {+bill.igst > 0 && <div><dt>IGST</dt><dd className="num">{money(bill.igst)}</dd></div>}
+              <div><dt>Round off</dt><dd className="num">{signed(+bill.round_off || 0)}</dd></div>
+            </dl>
+            <div className="bv-total"><span>Grand total</span><b>{inr(bill.total)}</b></div>
+          </section>
+        </aside>
       </div>
 
       {confirmCancel && (
@@ -150,12 +179,12 @@ function EwbDialog({ id, info, onClose, onSaved }) {
       footer={<><button className="btn btn-ghost" onClick={onClose}>Later</button><button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save EWB number'}</button></>}>
       {info.filename && <div className="alert alert-ok" style={{ marginBottom: 12 }}>Downloaded <b>{info.filename}</b>.</div>}
       <ol className="steps">
-        <li>Open <a href={info.portal || 'https://ewaybillgst.gov.in'} target="_blank" rel="noopener noreferrer">ewaybillgst.gov.in</a> and log in.</li>
-        <li>Go to <b>e-Waybill → Generate Bulk</b>.</li>
-        <li>Choose the downloaded JSON file, upload it and generate.</li>
-        <li>Copy the 12-digit EWB number shown and save it below.</li>
+        <li><span>Open <a href={info.portal || 'https://ewaybillgst.gov.in'} target="_blank" rel="noopener noreferrer">ewaybillgst.gov.in</a> and log in.</span></li>
+        <li><span>Go to <b>e-Waybill → Generate Bulk</b>.</span></li>
+        <li><span>Choose the downloaded JSON file, upload it and generate.</span></li>
+        <li><span>Copy the 12-digit EWB number shown and save it below.</span></li>
       </ol>
-      <form onSubmit={save} className="form-grid-2" style={{ marginTop: 14 }}>
+      <form onSubmit={save} className="form-grid-2" style={{ marginTop: 16 }}>
         <label className="field span-all"><span>E-way bill number (12 digits)</span>
           <input value={no} onChange={e => setNo(e.target.value)} inputMode="numeric" placeholder="1234 5678 9012" maxLength={14} autoFocus /></label>
         <label className="field"><span>EWB date (optional)</span><input type="date" value={dt} onChange={e => setDt(e.target.value)} /></label>

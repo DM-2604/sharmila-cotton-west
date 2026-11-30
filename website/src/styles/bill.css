@@ -1,15 +1,15 @@
 /* Bill print layout — reproduces design/bill-template.html (theme "Cloud & Sage"), scoped under .inv-page */
-.inv-page{--line:#DDE6E1;--b-sage:#3F7D6B;--b-sage-600:#356B5C;--b-mist:#E6EEEA;--b-forest:#1E3D34;--b-sand:#D9A85B;--b-sand-100:#F6EBD6;--b-cloud:#F4F7F5;--b-ink:#0F1B17;--b-muted:#5E6F69;--b-leaf:#2F8F5B;
+.inv-page{--line:#E2DDD6;--b-sage:#5C7A6B;--b-sage-600:#3E5548;--b-mist:#EAEDEA;--b-forest:#1C2018;--b-sand:#A8722A;--b-sand-100:#F3E8D4;--b-cloud:#F7F6F3;--b-ink:#1A1714;--b-muted:#7A7268;--b-leaf:#27865A;
   width:210mm;min-height:297mm;padding:0;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#fff;color:var(--b-ink);
   font-family:'Plus Jakarta Sans','Noto Sans Gujarati',Arial,sans-serif;font-size:9.3pt;line-height:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-align:left}
 .inv-page *{box-sizing:border-box;margin:0;padding:0}
 .inv-page .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-.inv-page .wm{position:absolute;top:118mm;left:0;right:0;text-align:center;font:800 88pt 'Plus Jakarta Sans',sans-serif;letter-spacing:4px;color:rgba(63,125,107,.07);transform:rotate(-22deg);pointer-events:none;z-index:0}
-.inv-page .wm.cancel{color:rgba(192,80,77,.12)}
+.inv-page .wm{position:absolute;top:118mm;left:0;right:0;text-align:center;font:800 88pt 'Plus Jakarta Sans',sans-serif;letter-spacing:4px;color:rgba(92,122,107,.07);transform:rotate(-22deg);pointer-events:none;z-index:0}
+.inv-page .wm.cancel{color:rgba(192,64,74,.12)}
 .inv-page header{background:var(--b-sage);color:#fff;padding:7.5mm 12mm 6mm;display:flex;justify-content:space-between;gap:10mm;position:relative}
 .inv-page header::after{content:"";position:absolute;left:0;right:0;bottom:-2mm;height:2mm;background:var(--b-sand)}
 .inv-page .brand{display:flex;gap:5mm;align-items:center}
-.inv-page .logo{width:17mm;height:17mm;border-radius:4.5mm;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 1mm 3mm rgba(15,27,23,.12)}
+.inv-page .logo{width:17mm;height:17mm;border-radius:4.5mm;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 1mm 3mm rgba(26,23,20,.12)}
 .inv-page .brand h1{font:800 20pt/1.05 'Plus Jakarta Sans',sans-serif;letter-spacing:.2px;color:#fff}
 .inv-page .brand .name-gu{font:600 12pt/1.3 'Noto Sans Gujarati',sans-serif;color:#fff;margin-top:1mm}
 .inv-page .party .n-sub{font-size:8.6pt;color:var(--b-muted);margin-top:.4mm}
@@ -39,7 +39,7 @@
 .inv-page .items th.num{text-align:right}
 .inv-page .items th:first-child{border-top-left-radius:2mm}.inv-page .items th:last-child{border-top-right-radius:2mm}
 .inv-page .items td{padding:2.3mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
-.inv-page .items tbody tr:nth-child(even) td{background:#F8FAF9}
+.inv-page .items tbody tr:nth-child(even) td{background:#FAF9F7}
 .inv-page .items .d small{display:block;color:var(--b-muted);font-size:7.8pt;margin-top:.5mm}
 .inv-page .items tfoot td{font-weight:700;border-top:1.5px solid var(--b-sage);border-bottom:0;padding-top:2.4mm}
 .inv-page .lower{display:grid;grid-template-columns:minmax(0,1fr) 72mm;gap:6mm;margin-top:4mm}
@@ -66,7 +66,7 @@
 .inv-page .sign{text-align:right;display:flex;flex-direction:column;justify-content:space-between;min-height:22mm}
 .inv-page .sign .for{font-weight:700;color:var(--b-forest)}
 .inv-page .sign .line{border-top:1px solid var(--b-ink);padding-top:1.2mm;font-size:8pt;color:var(--b-muted)}
-.inv-page .bottom{flex:none;position:relative;z-index:1;height:7mm;background:var(--b-forest);color:#CFE0D8;font-size:7.2pt;display:flex;align-items:center;justify-content:space-between;padding:0 12mm}
+.inv-page .bottom{flex:none;position:relative;z-index:1;height:7mm;background:var(--b-forest);color:#D9D3C8;font-size:7.2pt;display:flex;align-items:center;justify-content:space-between;padding:0 12mm}
 .inv-page .ph{color:var(--b-muted);font-style:italic}
 .inv-page .brand .ph{color:var(--b-sand-100)}
 
@@ -79,5 +79,8 @@
   .print-area { position: absolute; left: 0; top: 0; width: 210mm; background: none !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; display: block !important; overflow: visible !important; }
   .print-area .inv-page { zoom: 1 !important; box-shadow: none !important; margin: 0 !important; min-height: 297mm; page-break-after: always; break-after: page; }
   .print-area .inv-page:last-child { page-break-after: auto; break-after: auto; }
+  .print-area .fit-page { display: block !important; }
+  .print-stack > .fit-page { page-break-after: always; break-after: page; }
+  .print-stack > .fit-page:last-child { page-break-after: auto; break-after: auto; }
   .no-print { display: none !important; }
 }

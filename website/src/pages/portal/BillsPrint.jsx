@@ -1,9 +1,10 @@
 // Bulk print: /portal/bills/print?ids=1,2,3 — one A4 page per bill.
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import BillDocument from '../../components/BillDocument.jsx';
 import Icon from '../../components/Icon.jsx';
+import { BackButton, FitPage } from './ui.jsx';
 import '../../styles/portal.css';
 
 export default function BillsPrint() {
@@ -17,20 +18,21 @@ export default function BillsPrint() {
       .catch(e => setState({ err: e.message }));
   }, [sp]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!state.bills?.length) return;
+    if (!state.bills?.length || sp.get('auto') === '0') return;
     const t = setTimeout(() => (document.fonts?.ready || Promise.resolve()).then(() => window.print()), 400);
     return () => clearTimeout(t);
-  }, [state.bills]);
+  }, [state.bills]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div style={{ background: '#E9E4D8', minHeight: '100vh', padding: 20 }}>
-      <div className="no-print" style={{ display: 'flex', gap: 10, justifyContent: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
-        <Link to="/portal/bills" className="btn btn-ghost btn-sm">Back to bills</Link>
-        <button className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={!state.bills}><Icon name="print" size={16} /> Print {ids.length} bill{ids.length === 1 ? '' : 's'}</button>
+    <div className="print-shell">
+      <div className="print-bar no-print">
+        <BackButton fallback="/portal/bills" label="Back to bills" />
+        <b>{ids.length} bill{ids.length === 1 ? '' : 's'} · one A4 page each</b>
+        <button className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={!state.bills}><Icon name="print" size={16} /> Print</button>
       </div>
-      {state.err && <div className="alert alert-error">{state.err}</div>}
+      {state.err && <div className="alert alert-error" style={{ maxWidth: 794, margin: '0 auto 16px' }}>{state.err}</div>}
       {!state.bills && !state.err && <div className="spinner" />}
-      <div className="print-area" style={{ display: 'grid', gap: 20, justifyContent: 'center' }}>
-        {state.bills?.map(b => <BillDocument key={b.id} bill={b} settings={state.settings} />)}
+      <div className="print-area print-stack">
+        {state.bills?.map(b => <FitPage key={b.id}><BillDocument bill={b} settings={state.settings} /></FitPage>)}
       </div>
     </div>
   );

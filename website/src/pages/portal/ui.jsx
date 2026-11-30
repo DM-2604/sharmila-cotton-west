@@ -1,10 +1,13 @@
 // Small building blocks shared by the portal screens.
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import CottonMark from '../../components/CottonMark.jsx';
 import Icon from '../../components/Icon.jsx';
 
-export function PageHead({ title, sub, eyebrow, children }) {
+export function PageHead({ title, sub, eyebrow, back, children }) {
   return (
-    <div className="ph-head">
+    <div className={`ph-head ${back ? 'has-back' : ''}`}>
+      {back && <div className="ph-back">{back}</div>}
       <div className="ph-text">
         {eyebrow && <div className="ph-eyebrow">{eyebrow}</div>}
         <h1>{title}</h1>
@@ -50,3 +53,47 @@ export function initials(name) {
 export const Avatar = ({ name, tone = 0 }) => <span className={`p-avatar t${tone % 4}`} aria-hidden="true">{initials(name)}</span>;
 
 export const Loading = () => <div className="spinner" role="status" aria-label="Loading" />;
+
+/** "← Back": history back when the user came from inside the app, otherwise the fallback route. */
+export function BackButton({ fallback = '/portal/bills', label = 'Back', confirmMsg }) {
+  const nav = useNavigate();
+  const go = () => {
+    if (confirmMsg && !window.confirm(confirmMsg)) return;
+    const idx = window.history.state?.idx;
+    if (typeof idx === 'number' && idx > 0) nav(-1); else nav(fallback);
+  };
+  return <button type="button" className="btn btn-ghost btn-sm back-btn" onClick={go}><Icon name="left" size={17} stroke={2.2} />{label}</button>;
+}
+
+/** Warn before leaving a page with unsaved changes: browser close/reload and in-app link clicks. */
+export function useUnsavedGuard(dirty, message = 'You have unsaved changes. Leave without saving?') {
+  const ref = useRef(dirty); ref.current = dirty;
+  useEffect(() => {
+    const before = e => { if (ref.current) { e.preventDefault(); e.returnValue = ''; } };
+    const click = e => {
+      if (!ref.current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const a = e.target.closest?.('a[href]');
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+      if (!window.confirm(message)) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener('beforeunload', before);
+    document.addEventListener('click', click, true);
+    return () => { window.removeEventListener('beforeunload', before); document.removeEventListener('click', click, true); };
+  }, [message]);
+}
+
+/** Scales an A4 bill (210mm ≈ 794px) down to fit its container on screen. Print always uses 100%. */
+export function FitPage({ children, className = '' }) {
+  const ref = useRef(null);
+  const [z, setZ] = useState(1);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const fit = () => { const w = el.clientWidth; setZ(w ? Math.min(1, w / 794) : 1); };
+    fit();
+    const ro = new ResizeObserver(fit); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref} className={`fit-page ${className}`} style={{ '--fit': z }}>{children}</div>;
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useApi } from '../../lib/useApi.js';
@@ -11,7 +11,7 @@ import PartyForm from '../../components/PartyForm.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
-import { PageHead } from './ui.jsx';
+import { PageHead, BackButton, useUnsavedGuard } from './ui.jsx';
 
 let rowKey = 1;
 const newRow = () => ({ key: rowKey++, product_id: null, product_text: '', description: '', description_gu: '', hsn: '', gst_rate: 0, qty: '', unit: 'KGS', rate: '' });
@@ -59,6 +59,9 @@ export default function BillForm() {
   // Tax override: when taxManual is true the typed amounts (taxIn) are sent and used for the totals.
   const [taxManual, setTaxManual] = useState(false);
   const [taxIn, setTaxIn] = useState(NO_TAX);
+  const [loaded, setLoaded] = useState(!editing);
+  const [baseline, setBaseline] = useState(null);
+  const saved = useRef(false);
 
   useEffect(() => {
     if (!editing) return;
@@ -74,8 +77,15 @@ export default function BillForm() {
       const manual = !!Number(b.tax_manual);
       setTaxManual(manual);
       setTaxIn(manual ? { cgst: fix2(b.cgst), sgst: fix2(b.sgst), igst: fix2(b.igst) } : NO_TAX);
+      setLoaded(true);
     }).catch(e => setLoadErr(e.message));
   }, [editing, id]);
+
+  // Unsaved-changes guard: compare the form with a snapshot taken right after it loaded.
+  const snapshot = JSON.stringify([f, rows.map(({ key, ...r }) => r), taxManual, taxManual ? taxIn : null]);
+  useEffect(() => { if (loaded && baseline === null) setBaseline(snapshot); }, [loaded, baseline, snapshot]);
+  const dirty = baseline !== null && snapshot !== baseline && !saved.current;
+  useUnsavedGuard(dirty);
 
   const set = k => e => setF(s => ({ ...s, [k]: e.target.value }));
   const pickParty = useCallback(p => {
@@ -121,16 +131,18 @@ export default function BillForm() {
     try {
       const b = editing ? await api(`/api/bills/${id}`, { method: 'PUT', body }) : await api('/api/bills', { method: 'POST', body });
       toast(editing ? 'Bill updated' : `Bill ${b.bill_no} saved`);
-      nav(`/portal/bills/${b.id}`);
+      saved.current = true;
+      nav(`/portal/bills/${b.id}`, { replace: true });
     } catch (ex) { setErrs([ex.message]); window.scrollTo({ top: 0, behavior: 'smooth' }); } finally { setBusy(''); }
   }
 
   if (loadErr) return <div className="alert alert-error">{loadErr}</div>;
-  if (blocked) return <><div className="alert alert-warn">{blocked}</div><p style={{ marginTop: 14 }}><Link to={`/portal/bills/${id}`}>Back to bill</Link></p></>;
+  if (blocked) return <><PageHead back={<BackButton fallback={`/portal/bills/${id}`} />} title={`Bill ${billNo}`} /><div className="alert alert-warn">{blocked}</div><p style={{ marginTop: 14 }}><Link className="btn btn-ghost btn-sm" to={`/portal/bills/${id}`}>Open the bill</Link></p></>;
 
   return (
     <>
-      <PageHead eyebrow={<><Link to="/portal/bills">Bills</Link><Icon name="right" size={13} />{editing ? 'Edit' : 'New'}</>}
+      <PageHead back={<BackButton fallback={editing ? `/portal/bills/${id}` : '/portal/bills'} confirmMsg={dirty ? 'You have unsaved changes. Leave without saving?' : undefined} />}
+        eyebrow={<><Link to="/portal/bills">Bills</Link><Icon name="right" size={13} />{editing ? 'Edit' : 'New'}</>}
         title={editing ? `Edit bill ${billNo}` : 'New bill'} sub={editing ? 'Changes are recalculated by the server when you save.' : 'Pick a customer, add items and save. Totals update as you type.'}>
         <Link className="btn btn-ghost btn-sm" to={editing ? `/portal/bills/${id}` : '/portal/bills'}>Cancel</Link>
         <button className="btn btn-primary btn-sm" onClick={() => save('final')} disabled={!!busy}><Icon name="check" size={16} /> {busy === 'final' ? 'Saving…' : 'Save as final'}</button>
@@ -202,16 +214,16 @@ export default function BillForm() {
               <div className="form-grid-4">
                 <label className="field"><span>Vehicle no.</span><input value={f.vehicle_no} onChange={e => setF(s => ({ ...s, vehicle_no: e.target.value.toUpperCase() }))} placeholder="GJ09AB1234" /></label>
                 <label className="field"><span>Transporter</span><input value={f.transporter_name} onChange={set('transporter_name')} /></label>
-                <label className="field"><span>Transporter ID (GSTIN/TRANSIN)</span><input value={f.transporter_id} onChange={e => setF(s => ({ ...s, transporter_id: e.target.value.toUpperCase() }))} maxLength={15} /></label>
+                <label className="field"><span>Transporter ID</span><input placeholder="GSTIN / TRANSIN" value={f.transporter_id} onChange={e => setF(s => ({ ...s, transporter_id: e.target.value.toUpperCase() }))} maxLength={15} /></label>
                 <label className="field"><span>Mode</span><select value={f.transport_mode} onChange={set('transport_mode')}>{TRANSPORT_MODES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>
                 <label className="field"><span>Distance (km)</span><input type="number" min="0" value={f.distance_km} onChange={set('distance_km')} placeholder="0 = auto on portal" /></label>
                 <label className="field"><span>LR no.</span><input value={f.lr_no} onChange={set('lr_no')} /></label>
                 <label className="field"><span>LR date</span><input type="date" value={f.lr_date} onChange={set('lr_date')} /></label>
                 <span />
-                <label className="field span-2"><span>Ship to (name and address; blank = same as customer)</span><textarea rows={2} value={f.ship_to} onChange={set('ship_to')} /></label>
+                <label className="field span-2"><span>Ship to (blank = same as customer)</span><textarea rows={2} value={f.ship_to} onChange={set('ship_to')} /></label>
                 <label className="field"><span>Ship-to PIN code</span><input value={f.ship_pincode} onChange={set('ship_pincode')} inputMode="numeric" maxLength={6} /></label>
-                <label className="field"><span>Ship-to state (place of supply)</span><select value={f.ship_state_code} onChange={set('ship_state_code')}>
-                  <option value="">Same as customer</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></label>
+                <label className="field"><span>Place of supply</span><select value={f.ship_state_code} onChange={set('ship_state_code')}>
+                  <option value="">As customer</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></label>
               </div>
             )}
           </Section>

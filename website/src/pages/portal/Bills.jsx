@@ -130,7 +130,7 @@ export default function Bills() {
   const page = data?.page || 1, pages = data?.pages || 1;
   const pre = presets();
   const activePreset = (pre.find(([, , f, t]) => f === filters.from && t === filters.to) || [])[0];
-  const advCount = ADV.filter(k => filters[k]).length + (filters.from && !activePreset ? 1 : 0);
+  const advCount = ADV.filter(k => filters[k]).length + ((filters.from || filters.to) && !activePreset ? 1 : 0);
   const chips = [];
   if ((filters.from || filters.to) && !activePreset) chips.push(['from', `${filters.from ? date(filters.from) : '…'} → ${filters.to ? date(filters.to) : '…'}`, { from: '', to: '' }]);
   if (filters.party_id) chips.push(['party_id', partyText || 'Customer', { party_id: '' }]);
@@ -186,28 +186,27 @@ export default function Bills() {
           <table className="tbl">
             <thead><tr>
               <th style={{ width: 44 }}><input type="checkbox" checked={allSel} onChange={toggleAll} aria-label="Select all bills on this page" /></th>
-              <th>Bill no.</th><th>Date</th><th>Customer</th><th className="num">Taxable</th><th className="num">Tax</th><th className="num">Total</th>
-              <th>Status</th><th>Payment</th><th>E-way</th><th className="num">Actions</th>
+              <th>Bill no. / date</th><th>Customer</th><th className="num">Taxable</th><th className="num">Tax</th><th className="num">Total</th>
+              <th>Status</th><th className="num">Actions</th>
             </tr></thead>
             <tbody>
-              {loading && !items.length ? <tr><td colSpan={11}><div className="spinner" /></td></tr>
-                : !items.length ? <tr><td colSpan={11}><Empty icon="search" title={anyFilter ? 'No bills match these filters' : 'No bills yet'}
+              {loading && !items.length ? <tr><td colSpan={8}><div className="spinner" /></td></tr>
+                : !items.length ? <tr><td colSpan={8}><Empty icon="search" title={anyFilter ? 'No bills match these filters' : 'No bills yet'}
                     action={anyFilter ? <button className="btn btn-ghost btn-sm" onClick={() => setSp({})}>Clear filters</button> : <Link className="btn btn-primary btn-sm" to="/portal/bills/new"><Icon name="plus" size={16} /> New bill</Link>}>
                     {anyFilter ? 'Try another date range or remove a filter.' : 'Create your first bill to see it here.'}</Empty></td></tr>
                 : items.map((b, i) => (
                   <tr key={b.id} className={`row-link ${b.status === 'cancelled' ? 'cancelled' : ''} ${sel.has(b.id) ? 'selected' : ''}`} title={isLocked(b) ? 'Open bill' : 'Open bill form'}
                     onClick={e => { if (e.target.closest('a,button,input,label')) return; open(b); }}>
                     <td><input type="checkbox" checked={sel.has(b.id)} onChange={() => toggle(b.id)} aria-label={`Select ${b.bill_no}`} /></td>
-                    <td className="nowrap"><Link to={openPath(b)} className="strike">{b.bill_no}</Link>{b.source === 'app' && <> <span className="tag-mini" title="Created in the mobile app">App</span></>}</td>
-                    <td className="nowrap">{date(b.bill_date)}</td>
+                    <td className="nowrap"><Link to={openPath(b)} className="strike">{b.bill_no}</Link>{b.source === 'app' && <> <span className="tag-mini" title="Created in the mobile app">App</span></>}
+                      <div className="cell-sub">{date(b.bill_date)}</div></td>
                     <td><div className="party-cell"><Avatar name={b.party_name} tone={(b.id % 3) + 1} /><div>
                       <span className="one-line cell-main strike" title={biLabel(b.party_name_gu, b.party_name)}>{biLabel(b.party_name_gu, b.party_name)}</span>
                       {(b.party_gstin || b.vehicle_no) && <div className="cell-sub">{[b.party_gstin, b.vehicle_no].filter(Boolean).join(' · ')}</div>}</div></div></td>
                     <td className="num">{money(b.taxable_value)}</td>
                     <td className="num">{money(b.cgst + b.sgst + b.igst)}</td>
                     <td className="num"><b className="strike">{money(b.total)}</b></td>
-                    <td><StatusBadge s={b.status} /></td><td><PayBadge s={b.payment_status} /></td>
-                    <td><EwbBadge s={b.eway_status} no={b.eway_bill_no} /></td>
+                    <td><div className="badge-stack"><StatusBadge s={b.status} /><PayBadge s={b.payment_status} />{b.eway_status !== 'none' && b.eway_status && <EwbBadge s={b.eway_status} no={b.eway_bill_no} />}</div></td>
                     <td className="nowrap"><div className="row-actions">
                       {isLocked(b)
                         ? <span className="locked" title={b.status === 'cancelled' ? 'Cancelled bills cannot be edited' : 'E-way bill generated – editing is locked'}><Icon name="lock" size={14} />Locked</span>
@@ -232,7 +231,7 @@ export default function Bills() {
                   <div className="meta">{b.bill_no} · {date(b.bill_date)}{b.source === 'app' ? ' · App' : ''}</div>
                 </div>
                 <div className="amt">{inr(b.total)}</div>
-                <div className="badges"><StatusBadge s={b.status} /><PayBadge s={b.payment_status} /><EwbBadge s={b.eway_status} no={b.eway_bill_no} /></div>
+                <div className="badges"><StatusBadge s={b.status} /><PayBadge s={b.payment_status} />{b.eway_status && b.eway_status !== 'none' && <EwbBadge s={b.eway_status} no={b.eway_bill_no} />}</div>
                 <div className="acts">
                   {isLocked(b) ? <span className="locked"><Icon name="lock" size={14} />Locked</span>
                     : <Link className="btn btn-ghost btn-sm" to={`/portal/bills/${b.id}/edit`}><Icon name="edit" size={15} /> Edit</Link>}
