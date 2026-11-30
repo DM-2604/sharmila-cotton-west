@@ -13,15 +13,15 @@ import { useSite, useAddress } from '../../components/SiteContext.jsx';
 import { useLang } from '../../lib/i18n.jsx';
 import { useTitle } from './SiteLayout.jsx';
 
-// ─── Inline 3D — fixed size, never inside Reveal ──────────────────────────
-function Scene3D({ height = 280, children }) {
+// ─── Inline 3D — fills parent container via CSS ───────────────────────────
+function Scene3D({ children }) {
   return (
-    <div style={{ width: '100%', height, position: 'relative', flexShrink: 0 }} aria-hidden="true">
+    <div style={{ position: 'absolute', inset: 0 }} aria-hidden="true">
       <Canvas
         dpr={[1, 1.5]}
         camera={{ position: [0, 0.4, 3.6], fov: 42 }}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-        style={{ position: 'absolute', inset: 0, background: 'transparent' }}
+        style={{ width: '100%', height: '100%', display: 'block', background: 'transparent' }}
       >
         <ambientLight intensity={0.75} color="#F5F0E8" />
         <directionalLight position={[-2, 5, 3]} intensity={2.2} color="#FFE8C0" castShadow />
@@ -32,12 +32,12 @@ function Scene3D({ height = 280, children }) {
   );
 }
 
-// ─── Product block — text left/right, 3D the other side ───────────────────
+// ─── Product block — scene left/right, text the other side ────────────────
 function ProductBlock({ title, titleGu, desc, tag, tagGu, reverse, children, lang }) {
   return (
     <div className={`hp-block ${reverse ? 'hp-block--rev' : ''}`}>
       <div className="hp-block__scene">
-        <Scene3D height={300}>
+        <Scene3D>
           <Float speed={1.0} floatIntensity={0.35} rotationIntensity={0.2}>
             {children}
           </Float>
@@ -171,7 +171,7 @@ export default function Home() {
       ══════════════════════════════════════════════════════════ */}
       <section className="hp-story">
         <div className="hp-story__visual" aria-hidden="true">
-          <Scene3D height="100%">
+          <Scene3D>
             <Float speed={0.7} floatIntensity={0.4}>
               <CottonBoll position={[-0.2, 0.1, 0]} scale={2.2} seed={5} animate />
             </Float>
