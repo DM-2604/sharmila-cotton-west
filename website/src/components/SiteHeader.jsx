@@ -36,6 +36,9 @@ export default function SiteHeader() {
         <nav id="site-nav" className={`nav ${open ? 'open' : ''}`} aria-label="Main">
           {LINKS.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
           <Link to="/contact" className="btn btn-gold btn-sm">Enquire</Link>
+          <Link to="/portal" className="staff-login" title="Login for the Sharmila Cotton West team">
+            <Icon name="lock" size={16} /><span>Staff Login</span>
+          </Link>
         </nav>
       </div>
     </header>

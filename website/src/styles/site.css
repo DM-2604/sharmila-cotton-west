@@ -95,7 +95,8 @@
 .chip[aria-pressed="true"] { background: var(--indigo); border-color: var(--indigo); color: #fff; }
 .search { position: relative; flex: 0 1 300px; min-width: 0; }
 .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); }
-.search input { padding-left: 38px; border-radius: 999px; }
+.search input, .search.field input { padding-left: 40px; border-radius: 999px; }
+.search svg { pointer-events: none; z-index: 1; }
 
 .empty { text-align: center; padding: 56px 24px; border: 1.5px dashed var(--line); border-radius: var(--radius); background: rgba(255,255,255,.6); }
 .empty .art { margin: 0 auto 14px; width: 92px; opacity: .9; }
@@ -167,3 +168,10 @@
 .site-footer ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .site-footer .legal { border-top: 1px solid rgba(255,255,255,.1); margin-top: 44px; padding-top: 20px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .85rem; color: #8FA0BA; }
 .site-footer .brand-link b { color: #fff; }
+
+/* Staff login (internal team) in the header */
+.nav a.staff-login { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; border: 1.5px solid currentColor; padding: 6px 13px; font-size: .88rem; opacity: .92; }
+.nav a.staff-login:hover { opacity: 1; background: rgba(127,127,127,.14); }
+@media (max-width: 920px) {
+  .nav a.staff-login { justify-content: center; margin: 8px 0 0; border-color: var(--line); }
+}

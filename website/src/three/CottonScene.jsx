@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Float } from '@react-three/drei';
 import * as THREE from 'three';
+import { useItemAssets, YarnCone, Bale, FabricRoll, Spool, Leaf, Seeds } from './CottonItems.jsx';
 
 // Deterministic pseudo-random so the composition is stable between visits
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -121,15 +122,40 @@ function useAssets(mobile) {
 }
 
 function layout(mobile) {
-  // [x, y, z, scale] — desktop keeps the left side clear for the headline
+  // [type, x, y, z, scale] — desktop keeps the left side clear for the headline
   return mobile
-    ? [[-1.0, 2.6, -1, 0.8], [1.15, 2.0, 0, 0.95], [0.1, 3.4, -2.5, 0.7], [2.0, 3.5, -3, 0.6], [-2.0, 2.1, -3, 0.65]]
-    : [[2.5, 0.3, 0.2, 1.25], [4.1, 1.8, -1.4, 1.0], [1.5, -1.9, -0.6, 0.9], [4.5, -1.3, -0.8, 0.95], [2.0, 2.4, -3.0, 0.8],
-       [0.9, -3.0, -3.5, 0.7], [6.4, 0.4, -3.6, 0.9], [7.0, 3.0, -5, 0.8], [3.4, 3.4, -4, 0.65]];
+    ? [['boll', -0.85, 1.55, -0.5, 0.62], ['cone', 0.95, 1.45, -0.5, 0.48], ['boll', 0.3, 2.05, -3.2, 0.6], ['bale', 2.0, 1.7, -4.5, 0.45],
+       ['spool', -2.1, 1.7, -4.5, 0.6], ['leaf', 0.05, 1.05, 0.8, 0.32]]
+    : [['boll', 2.5, 0.3, 0.2, 1.2], ['cone', 4.4, 1.9, -1.2, 0.95], ['boll', 1.5, -2.0, -0.6, 0.85], ['bale', 4.1, -1.6, -1.0, 0.7],
+       ['boll', 2.0, 2.5, -3.0, 0.8], ['roll', 5.6, 0.9, -3.4, 0.8], ['spool', 0.9, -3.2, -3.0, 0.85], ['boll', 7.2, 3.1, -5, 0.8],
+       ['cone2', 3.3, 2.6, -4.6, 0.6], ['spoolRose', 6.3, -2.4, -3.6, 0.75], ['boll', 5.7, -3.4, -3.6, 0.7],
+       ['leaf', 3.4, -0.7, 1.0, 0.55], ['leaf', 5.6, 2.9, -2.0, 0.5], ['leaf', 1.2, 1.4, -1.6, 0.42]];
+}
+
+function Item({ type, i, assets, items, reduced }) {
+  const spin = reduced ? 0 : 0.12 + (i % 4) * 0.04;
+  switch (type) {
+    case 'boll': return <Boll seed={i * 7919 + 17} assets={assets} spin={spin} />;
+    case 'cone': return <Spinner spin={spin}><YarnCone colour="#1F3A5F" assets={items} /></Spinner>;
+    case 'cone2': return <Spinner spin={spin}><YarnCone colour="#C8963E" assets={items} /></Spinner>;
+    case 'bale': return <Spinner spin={spin * 0.6}><Bale assets={items} /></Spinner>;
+    case 'roll': return <Spinner spin={spin * 0.5}><FabricRoll assets={items} /></Spinner>;
+    case 'spool': return <Spinner spin={spin}><Spool assets={items} /></Spinner>;
+    case 'spoolRose': return <Spinner spin={spin}><Spool rose assets={items} /></Spinner>;
+    case 'leaf': return <Spinner spin={spin * 0.8}><Leaf assets={items} /></Spinner>;
+    default: return null;
+  }
+}
+
+function Spinner({ spin, children }) {
+  const ref = useRef();
+  useFrame((_, dt) => { if (ref.current) ref.current.rotation.y += dt * spin; });
+  return <group ref={ref}>{children}</group>;
 }
 
 function Scene({ mobile, reduced, pointer }) {
   const assets = useAssets(mobile);
+  const items = useItemAssets(mobile);
   useEffect(() => () => Object.values(assets).forEach(a => a.dispose?.()), [assets]);
   return (
     <>
@@ -139,14 +165,15 @@ function Scene({ mobile, reduced, pointer }) {
       <directionalLight position={[-5, -2, -3]} intensity={0.7} color="#C8963E" />
       <pointLight position={[0, 0, 4]} intensity={6} distance={12} color="#FFFFFF" />
       <Rig pointer={pointer}>
-        {layout(mobile).map(([x, y, z, s], i) => (
+        {layout(mobile).map(([type, x, y, z, s], i) => (
           <Float key={i} speed={reduced ? 0 : 1 + (i % 3) * 0.35} rotationIntensity={reduced ? 0 : 0.6} floatIntensity={reduced ? 0 : 0.9} floatingRange={[-0.15, 0.15]}>
             <group position={[x, y, z]} scale={s} rotation={[0.35 + (i % 2) * 0.3, i, (i % 3 - 1) * 0.25]}>
-              <Boll seed={i * 7919 + 17} assets={assets} spin={reduced ? 0 : 0.12 + (i % 4) * 0.04} />
+              <Item type={type} i={i} assets={assets} items={items} reduced={reduced} />
             </group>
           </Float>
         ))}
         <Fibres count={mobile ? 90 : 260} />
+        <Seeds count={mobile ? 10 : 34} assets={items} />
       </Rig>
     </>
   );
