@@ -79,11 +79,16 @@ export async function signJwt(payload, secret, ttlSeconds = 60 * 60 * 24 * 30) {
 export async function verifyJwt(token, secret) {
   const parts = String(token || '').split('.');
   if (parts.length !== 3) return null;
-  const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), unb64url(parts[2]), enc.encode(`${parts[0]}.${parts[1]}`));
-  if (!ok) return null;
-  const claims = JSON.parse(new TextDecoder().decode(unb64url(parts[1])));
-  if (claims.exp && claims.exp < Math.floor(Date.now() / 1000)) return null;
-  return claims;
+  // A malformed token (bad base64 / JSON) is simply "not logged in" (401), never a 500.
+  try {
+    const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), unb64url(parts[2]), enc.encode(`${parts[0]}.${parts[1]}`));
+    if (!ok) return null;
+    const claims = JSON.parse(new TextDecoder().decode(unb64url(parts[1])));
+    if (claims.exp && claims.exp < Math.floor(Date.now() / 1000)) return null;
+    return claims;
+  } catch {
+    return null;
+  }
 }
 
 // Indian financial year label for a YYYY-MM-DD date, e.g. 2026-11-30 -> "2026-27"

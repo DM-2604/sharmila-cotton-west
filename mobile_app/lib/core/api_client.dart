@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import 'config.dart';
+import 'net_error_web.dart' if (dart.library.io) 'net_error_io.dart';
 
 class ApiException implements Exception {
   final int status;
@@ -85,12 +85,12 @@ class ApiClient {
     return ApiFile(res.bodyBytes, filename, res.headers['content-type']);
   }
 
-  Future<dynamic> upload(String path, File file, {Map<String, String> fields = const {}}) async {
+  Future<dynamic> upload(String path, List<int> bytes, String filename, {Map<String, String> fields = const {}}) async {
     final req = http.MultipartRequest('POST', uri(path))
       ..headers.addAll(_headers(json: false))
       ..fields.addAll(fields);
-    final name = file.path.split(Platform.pathSeparator).last;
-    req.files.add(await http.MultipartFile.fromPath('file', file.path,
+    final name = filename.isEmpty ? 'upload.jpg' : filename.split(RegExp(r'[/\\]')).last;
+    req.files.add(http.MultipartFile.fromBytes('file', bytes,
         filename: name, contentType: _imageType(name)));
     return _send(() async => http.Response.fromStream(await _http.send(req)));
   }
@@ -107,12 +107,12 @@ class ApiClient {
       return await call().timeout(timeout);
     } on TimeoutException {
       throw ApiException(0, 'The server took too long to respond. Check your connection and try again.');
-    } on SocketException {
-      throw ApiException(0, 'Cannot reach the server at ${config.apiUrl}. Check your internet connection or the API URL in Settings.');
-    } on HttpException catch (e) {
-      throw ApiException(0, 'Network error: ${e.message}');
     } on http.ClientException catch (e) {
       throw ApiException(0, 'Network error: ${e.message}');
+    } catch (e) {
+      final msg = platformNetworkError(e, config.apiUrl);
+      if (msg != null) throw ApiException(0, msg);
+      rethrow;
     }
   }
 

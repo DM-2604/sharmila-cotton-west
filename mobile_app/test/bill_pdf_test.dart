@@ -199,7 +199,8 @@ void main() {
     if (text == null) return markTestSkipped('pdftotext not installed');
     expect(text, contains('TAX INVOICE'));
     expect(text, contains('GST amounts entered manually'));
-    expect(text, contains('CGST @ 3%')); // 300 / 10,000
+    expect(text, contains('TOTAL CGST'));
+    expect(text, contains('3.00')); // CGST % = 300 / 10,000
     expect(text, contains('300.00'));
     expect(text, contains('600.00')); // HSN total tax = stored CGST + SGST
     expect(text, contains('10,600.00'));
@@ -210,9 +211,56 @@ void main() {
     for (final name in ['app-bill-gst', 'app-bill-nogst', 'app-bill-gujarati']) {
       final text = pdfText('${out.path}/$name.pdf');
       if (text == null) return markTestSkipped('pdftotext not installed');
-      expect(text, contains('DESCRIPTION OF GOODS'), reason: name);
+      expect(text, contains('DESCRIPTION'), reason: name);
+      expect(text, contains('HSN'), reason: name);
       expect(text.toUpperCase(), isNot(contains('BAGS')), reason: name);
     }
+  });
+
+  test('classic layout: copies, seller from settings, amounts in words', () async {
+    final bytes = await buildBillPdf(Bill.fromJson(billJson(gst: true)),
+        {...settings, 'pan': 'ABCDE1234F', 'terms': '1. Subject to Himatnagar jurisdiction.\n2. Interest 24% p.a. after due date.'}, fonts);
+    File('${out.path}/app-bill-classic.pdf').writeAsBytesSync(bytes);
+    final text = pdfText('${out.path}/app-bill-classic.pdf');
+    if (text == null) return markTestSkipped('pdftotext not installed');
+    for (final label in copyLabels) {
+      expect(text, contains(label));
+    }
+    expect(text, contains('SHARMILA COTTON WEST'));
+    expect(text, contains('PAN NO : ABCDE1234F'));
+    expect(text, contains('DETAIL OF RECEIVER'));
+    expect(text, contains('Bill Amount In Words'));
+    expect(text, contains('1. Subject to Himatnagar jurisdiction.'));
+    expect('\f'.allMatches(text).length, greaterThanOrEqualTo(2)); // three pages
+  });
+
+  test('one copy when bill_copies = 1', () async {
+    final bytes = await buildBillPdf(Bill.fromJson(billJson(gst: false)), {...settings, 'bill_copies': '1'}, fonts);
+    File('${out.path}/app-bill-one-copy.pdf').writeAsBytesSync(bytes);
+    final text = pdfText('${out.path}/app-bill-one-copy.pdf');
+    if (text == null) return markTestSkipped('pdftotext not installed');
+    expect(text, contains('ORIGINAL FOR RECIPIENT'));
+    expect(text, isNot(contains('DUPLICATE FOR TRANSPORTER')));
+  });
+
+  test('long bill flows onto continuation pages with every row printed', () async {
+    final j = billJson(gst: true);
+    final base = (j['items'] as List).first as Map<String, dynamic>;
+    j['items'] = [for (var i = 0; i < 45; i++) {...base, 'description': 'Line item ${i + 1}'}];
+    final bytes = await buildBillPdf(Bill.fromJson(j), {...settings, 'bill_copies': '1'}, fonts);
+    File('${out.path}/app-bill-long.pdf').writeAsBytesSync(bytes);
+    final text = pdfText('${out.path}/app-bill-long.pdf');
+    if (text == null) return markTestSkipped('pdftotext not installed');
+    expect(text, contains('Continued on next page'));
+    expect(text, contains('Line item 1 '));
+    expect(text, contains('Line item 45'));
+    expect(text, contains('Bill Amount In Words'));
+  });
+
+  test('panFromGstin / termLines', () {
+    expect(panFromGstin('24ABRFM8194M1ZB'), 'ABRFM8194M');
+    expect(panFromGstin('bad'), '');
+    expect(termLines('1. A\n\n2) B\nC'), ['A', 'B', 'C']);
   });
 
   test('formatPhone', () {

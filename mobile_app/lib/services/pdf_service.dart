@@ -62,33 +62,6 @@ class BillPdfFonts {
   }
 }
 
-/// "Cloud & Sage" palette (docs/COLOR_PALETTE.md).
-class _C {
-  static const cloud = PdfColor.fromInt(0xFFF4F7F5);
-  static const mist = PdfColor.fromInt(0xFFE6EEEA);
-  static const sage = PdfColor.fromInt(0xFF3F7D6B);
-  static const forest = PdfColor.fromInt(0xFF1E3D34);
-  static const sand = PdfColor.fromInt(0xFFD9A85B);
-  static const sandLight = PdfColor.fromInt(0xFFF6EBD6);
-  static const leaf = PdfColor.fromInt(0xFF2F8F5B);
-  static const rose = PdfColor.fromInt(0xFFC0504D);
-  static const ink = PdfColor.fromInt(0xFF0F1B17);
-  static const muted = PdfColor.fromInt(0xFF5E6F69);
-  static const line = PdfColor.fromInt(0xFFDDE6E1);
-  static const zebra = PdfColor.fromInt(0xFFF9FBFA);
-  static const footText = PdfColor.fromInt(0xFFC9DAD3);
-  static const white70 = PdfColor(1, 1, 1, 0.5);
-}
-
-const _logoSvg = '''
-<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <path d="M32 40 L22 56 M32 40 L42 56 M32 40 V58" stroke="#3F7D6B" stroke-width="3" stroke-linecap="round" fill="none"/>
-  <circle cx="22" cy="28" r="11" fill="#ffffff" stroke="#DDE6E1"/>
-  <circle cx="42" cy="28" r="11" fill="#ffffff" stroke="#DDE6E1"/>
-  <circle cx="32" cy="18" r="12" fill="#ffffff" stroke="#DDE6E1"/>
-  <circle cx="32" cy="34" r="10" fill="#ffffff" stroke="#DDE6E1"/>
-  <path d="M18 42 Q32 50 46 42" stroke="#D9A85B" stroke-width="3" fill="none" stroke-linecap="round"/>
-</svg>''';
 
 /// "9726466743" → "+91 97264 66743"; anything else is returned unchanged.
 String formatPhone(String? phone) {
@@ -103,18 +76,48 @@ String formatPhone(String? phone) {
 
 bool _isPlaceholder(String s) => s.trim().startsWith('[');
 
-/// Builds the bill PDF following design/bill-template.html.
+/// Classic black-and-white tax-invoice palette.
+class _C {
+  static const ink = PdfColor.fromInt(0xFF111111);
+  static const line = PdfColor.fromInt(0xFF1A1A1A);
+  static const muted = PdfColor.fromInt(0xFF555555);
+  static const rose = PdfColor.fromInt(0xFFC81E1E);
+}
+
+/// Copy captions, in print order. Settings → `bill_copies` (1–3, default 3) decides how many are printed.
+const copyLabels = ['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR TRANSPORTER', 'TRIPLICATE FOR SUPPLIER'];
+
+int billCopies(Map<String, String> s) {
+  final n = int.tryParse((s['bill_copies'] ?? '').trim());
+  return n != null && n >= 1 && n <= 3 ? n : 3;
+}
+
+/// PAN is characters 3–12 of a valid GSTIN.
+String panFromGstin(String gstin) {
+  final g = gstin.trim().toUpperCase();
+  return RegExp(r'^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$').hasMatch(g) ? g.substring(2, 12) : '';
+}
+
+bool _isMobile(String p) => RegExp(r'^(\+?91|0)?[6-9]\d{9}$').hasMatch(p.replaceAll(RegExp(r'[\s-]'), ''));
+
+/// Terms from Settings, one per line; numbering typed by the user is replaced by ours.
+List<String> termLines(String t) => t
+    .split('\n')
+    .map((l) => l.replaceFirst(RegExp(r'^\s*\d+[.)]\s*'), '').trim())
+    .where((l) => l.isNotEmpty)
+    .toList();
+
+/// Builds the bill PDF in the classic GST tax-invoice layout (same as the website, design/bill-template.html).
 ///
-/// Rules from the client: the items table has no HSN/GST columns; the HSN tax summary and the
-/// CGST/SGST/IGST rows appear only when the bill carries tax; the title is "TAX INVOICE" when
-/// tax > 0, otherwise "INVOICE". Company details (incl. phone) come from `/api/settings`.
+/// Every seller detail (name, address, phone, state, email, GSTIN, PAN, bank, terms) comes from
+/// `/api/settings`; nothing about the company is hard-coded. One page per copy (Original / Duplicate /
+/// Triplicate, Settings → `bill_copies`); long bills continue on extra pages per copy.
 /// `bill_language` (both | gu | en) decides how customer names and item descriptions are shown.
 ///
 /// Gujarati: every string containing Gujarati is shaped by Flutter's text engine and embedded as
 /// an image (see text_raster.dart). The layout is built twice: pass 1 collects the Gujarati
 /// strings the layout needs, they are rasterised, and pass 2 produces the final document.
-Future<Uint8List> buildBillPdf(Bill bill, Map<String, String> settings, BillPdfFonts fonts,
-    {String copyLabel = 'Original for Recipient'}) async {
+Future<Uint8List> buildBillPdf(Bill bill, Map<String, String> settings, BillPdfFonts fonts, {int? copies}) async {
   final raster = <String, RasterText>{};
   final pending = <String, RasterRequest>{};
 
@@ -125,22 +128,23 @@ Future<Uint8List> buildBillPdf(Bill bill, Map<String, String> settings, BillPdfF
       creator: 'SCW Billing',
     );
     final theme = pw.ThemeData.withFont(base: fonts.regular, bold: fonts.bold, italic: fonts.italic)
-        .copyWith(defaultTextStyle: pw.TextStyle(font: fonts.regular, fontSize: 9.5, color: _C.ink));
-    final b = _BillPdf(bill, settings, fonts, copyLabel, raster, pending);
-    doc.addPage(
-      pw.MultiPage(
-        pageTheme: pw.PageTheme(
-          pageFormat: PdfPageFormat.a4,
-          theme: theme,
-          margin: const pw.EdgeInsets.fromLTRB(12 * PdfPageFormat.mm, 0, 12 * PdfPageFormat.mm, 0),
-          buildBackground: b.background,
-          buildForeground: bill.isCancelled ? b.cancelledStamp : null,
-        ),
-        header: b.header,
-        footer: b.footer,
-        build: (ctx) => b.body(),
-      ),
-    );
+        .copyWith(defaultTextStyle: pw.TextStyle(font: fonts.regular, fontSize: 7.6, color: _C.ink));
+    final b = _BillPdf(bill, settings, fonts, raster, pending);
+    final chunks = b.itemChunks();
+    final n = copies ?? billCopies(settings);
+    for (var c = 0; c < n; c++) {
+      for (var p = 0; p < chunks.length; p++) {
+        doc.addPage(pw.Page(
+          pageTheme: pw.PageTheme(
+            pageFormat: PdfPageFormat.a4,
+            theme: theme,
+            margin: const pw.EdgeInsets.fromLTRB(8 * PdfPageFormat.mm, 7 * PdfPageFormat.mm, 8 * PdfPageFormat.mm, 8 * PdfPageFormat.mm),
+            buildForeground: b.stamp,
+          ),
+          build: (ctx) => b.page(copyLabels[c], chunks[p], p, chunks.length),
+        ));
+      }
+    }
     return doc.save();
   }
 
@@ -153,25 +157,49 @@ Future<Uint8List> buildBillPdf(Bill bill, Map<String, String> settings, BillPdfF
   return pass();
 }
 
+/// A slice of the bill's items printed on one page; [start] is the index of its first item.
+class _Chunk {
+  final int start;
+  final List<BillItem> items;
+  const _Chunk(this.start, this.items);
+}
+
 class _BillPdf {
   final Bill bill;
   final Map<String, String> s;
   final BillPdfFonts f;
-  final String copyLabel;
   final Map<String, RasterText> raster;
   final Map<String, RasterRequest> pending;
   late final BillLanguage lang = billLanguageOf(s['bill_language']);
-  _BillPdf(this.bill, this.s, this.f, this.copyLabel, this.raster, this.pending);
+  _BillPdf(this.bill, this.s, this.f, this.raster, this.pending);
+
+  static const mm = PdfPageFormat.mm;
+  static const _hair = pw.BorderSide(color: _C.line, width: 0.75);
+
+  // Item column widths (mm); the description takes the rest.
+  static const _wSr = 8.0, _wHsn = 19.0, _wQty = 19.0, _wUom = 13.0, _wRate = 18.0, _wDisc = 13.0, _wGst = 13.0, _wAmt = 24.0;
+  static const _descW = (194 - _wSr - _wHsn - _wQty - _wUom - _wRate - _wDisc - _wGst - _wAmt - 4) * mm;
+
+  String v(String k) => (s[k] ?? '').trim();
+  bool real(String x) => x.isNotEmpty && !_isPlaceholder(x);
+  String get company => real(v('company_name')) ? v('company_name') : 'SHARMILA COTTON WEST';
+
+  pw.TextStyle st({double size = 7.6, pw.Font? font, PdfColor color = _C.ink, double? height}) =>
+      pw.TextStyle(font: font ?? f.regular, fontSize: size, color: color, lineSpacing: height);
+  pw.TextStyle get b7 => st(size: 7.2, font: f.bold);
+
+  pw.Font _fontFor(int w) => w >= 700 ? f.bold : (w >= 600 ? f.semiBold : (w >= 500 ? f.medium : f.regular));
 
   /// Text that may contain Gujarati. Latin-only text stays real PDF text; anything with
   /// Gujarati is drawn from a pre-shaped image (pass 2) or a placeholder of similar size (pass 1).
-  pw.Widget txt(String text, {double size = 9.5, int weight = 400, PdfColor color = _C.ink, double maxWidth = 200,
-      bool right = false, pw.Font? font, double? lineSpacing, int? maxLines}) {
+  pw.Widget txt(String text, {double size = 7.6, int weight = 400, PdfColor color = _C.ink, double maxWidth = 200,
+      bool right = false, bool center = false, int? maxLines}) {
     if (!hasGujarati(text)) {
       return pw.Text(text,
-          style: st(size: size, font: font ?? _fontFor(weight), color: color, height: lineSpacing),
-          textAlign: right ? pw.TextAlign.right : pw.TextAlign.left,
-          maxLines: maxLines);
+          style: st(size: size, font: _fontFor(weight), color: color),
+          textAlign: center ? pw.TextAlign.center : (right ? pw.TextAlign.right : pw.TextAlign.left),
+          maxLines: maxLines,
+          overflow: maxLines == null ? null : pw.TextOverflow.clip);
     }
     final req = RasterRequest(text, size * 1.05, weight, color.toInt(), maxWidth, right);
     final img = raster[req.key];
@@ -180,584 +208,550 @@ class _BillPdf {
       return pw.SizedBox(height: size * 1.4, width: 10);
     }
     final image = pw.Image(pw.MemoryImage(img.png), width: img.width, height: img.height);
+    if (center) return pw.Center(child: image);
     return right ? pw.Align(alignment: pw.Alignment.centerRight, child: image) : image;
   }
 
-  pw.Font _fontFor(int w) => w >= 700 ? f.bold : (w >= 600 ? f.semiBold : (w >= 500 ? f.medium : f.regular));
+  /// Placeholder values like "[GSTIN – to be added]" print in muted italics.
+  pw.Widget val(String x, {bool bold = false, double size = 7.6}) => _isPlaceholder(x)
+      ? pw.Text(x, style: st(size: size, font: f.italic, color: _C.muted))
+      : hasGujarati(x)
+          ? txt(x, size: size, weight: bold ? 700 : 400, maxWidth: 70 * mm)
+          : pw.Text(x, style: st(size: size, font: bold ? f.bold : f.regular));
 
-  static const _contentW = (210 - 24) * mm;
-
-  static const mm = PdfPageFormat.mm;
-  static const headerH = 40 * mm;
-  static const ruleH = 2.2 * mm;
-
-  String v(String k) => (s[k] ?? '').trim();
-  String get company => v('company_name').isEmpty ? 'SHARMILA COTTON WEST' : v('company_name');
-
-  pw.TextStyle st({double size = 9.5, pw.Font? font, PdfColor color = _C.ink, double spacing = 0, double? height}) =>
-      pw.TextStyle(font: font ?? f.regular, fontSize: size, color: color, letterSpacing: spacing, lineSpacing: height);
-
-  pw.TextStyle get lbl => st(size: 6.8, font: f.medium, color: _C.muted, spacing: 1);
-  pw.TextStyle get num => st(size: 9.5);
-
-  // ---------- page chrome ----------
-  pw.Widget background(pw.Context ctx) {
-    final pageW = PdfPageFormat.a4.width;
-    final pageH = PdfPageFormat.a4.height;
+  pw.Widget stamp(pw.Context ctx) {
+    final word = bill.isCancelled ? 'CANCELLED' : (bill.status == 'draft' ? 'DRAFT' : '');
+    if (word.isEmpty) return pw.SizedBox();
     return pw.FullPage(
       ignoreMargins: true,
-      child: pw.Stack(children: [
-        if (ctx.pageNumber == 1) ...[
-          pw.Positioned(left: 0, top: 0, child: pw.Container(width: pageW, height: headerH, color: _C.sage)),
-          pw.Positioned(left: 0, top: headerH, child: pw.Container(width: pageW, height: ruleH, color: _C.sand)),
-        ] else
-          pw.Positioned(left: 0, top: 0, child: pw.Container(width: pageW, height: ruleH, color: _C.sand)),
-        pw.Positioned(left: 0, top: pageH - 7 * mm, child: pw.Container(width: pageW, height: 7 * mm, color: _C.forest)),
-      ]),
+      child: pw.Center(
+        child: pw.Transform.rotateBox(
+          angle: 0.42,
+          child: pw.Opacity(
+            opacity: bill.isCancelled ? 0.16 : 0.07,
+            child: pw.Text(word, style: pw.TextStyle(font: f.heading, fontSize: 80, color: bill.isCancelled ? _C.rose : _C.ink)),
+          ),
+        ),
+      ),
     );
   }
 
-  pw.Widget cancelledStamp(pw.Context ctx) => pw.FullPage(
-        ignoreMargins: true,
-        child: pw.Center(
-          child: pw.Transform.rotateBox(
-            angle: 0.38,
-            child: pw.Opacity(
-              opacity: 0.16,
-              child: pw.Text('CANCELLED', style: pw.TextStyle(font: f.heading, fontSize: 88, color: _C.rose)),
-            ),
-          ),
-        ),
-      );
+  // ---------- pagination ----------
+  double rowH(BillItem it) => billText(lang, it.descriptionGu, it.description).secondary != null ? 8.5 * mm : 5.2 * mm;
 
-  pw.Widget header(pw.Context ctx) {
-    if (ctx.pageNumber > 1) {
-      return pw.Padding(
-        padding: const pw.EdgeInsets.only(top: 8 * mm, bottom: 4 * mm),
-        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Text(company, style: st(size: 11, font: f.heading, color: _C.sage)),
-          pw.Text('${bill.billNo} · ${Fmt.date(bill.billDate)} (continued)', style: st(size: 8, color: _C.muted)),
-        ]),
-      );
+  /// Items per page: everything fits on one page when the rows need ≤ 100 mm; otherwise pages of
+  /// ~150 mm of rows (no totals on them) and a last page with the totals.
+  List<_Chunk> itemChunks() {
+    const last = 100 * mm, other = 150 * mm;
+    final items = bill.items;
+    final total = items.fold<double>(0, (a, e) => a + rowH(e));
+    if (total <= last) return [_Chunk(0, items)];
+    final out = <_Chunk>[];
+    var i = 0;
+    while (i < items.length) {
+      final rest = items.sublist(i).fold<double>(0, (a, e) => a + rowH(e));
+      if (rest <= last) {
+        out.add(_Chunk(i, items.sublist(i)));
+        break;
+      }
+      var h = 0.0, j = i;
+      while (j < items.length && h + rowH(items[j]) <= other) {
+        h += rowH(items[j]);
+        j++;
+      }
+      if (j == i) j = i + 1;
+      out.add(_Chunk(i, items.sublist(i, j)));
+      i = j;
     }
-
-    final addrLines = <String>[];
-    final addr = v('address');
-    final pin = v('pincode');
-    if (addr.isNotEmpty) {
-      addrLines.add(pin.isNotEmpty && !addr.contains(pin) ? '$addr – $pin' : addr);
-    } else {
-      addrLines.add([v('city'), v('state'), pin].where((e) => e.isNotEmpty).join(', '));
-    }
-    final contact = <pw.InlineSpan>[];
-    final phone = formatPhone(v('phone'));
-    if (phone.isNotEmpty && !_isPlaceholder(phone)) {
-      contact.add(const pw.TextSpan(text: 'Mobile: '));
-      contact.add(pw.TextSpan(text: phone, style: pw.TextStyle(font: f.bold)));
-    }
-    final email = v('email');
-    if (email.isNotEmpty && !_isPlaceholder(email)) {
-      if (contact.isNotEmpty) contact.add(const pw.TextSpan(text: '  ·  '));
-      contact.add(pw.TextSpan(text: 'Email: $email'));
-    }
-
-    final tagline = v('tagline').isEmpty ? 'Pure Cotton · Honest Trade' : v('tagline').replaceAll('. ', ' · ').replaceAll('.', '');
-    final stateCode = v('state_code').isEmpty ? '24' : v('state_code');
-
-    return pw.Container(
-      height: headerH + ruleH + 6 * mm,
-      padding: const pw.EdgeInsets.only(top: 6 * mm, bottom: ruleH + 6 * mm + 4 * mm),
-      child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
-        pw.Container(
-          width: 17 * mm,
-          height: 17 * mm,
-          decoration: pw.BoxDecoration(color: PdfColors.white, borderRadius: pw.BorderRadius.circular(5 * mm)),
-          alignment: pw.Alignment.center,
-          child: pw.SvgImage(svg: _logoSvg, width: 11 * mm, height: 11 * mm),
-        ),
-        pw.SizedBox(width: 5 * mm),
-        pw.Expanded(
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, mainAxisSize: pw.MainAxisSize.min, children: [
-            pw.Text(company, style: st(size: 20, font: f.heading, color: PdfColors.white, spacing: -0.2)),
-            if (lang != BillLanguage.en && v('company_name_gu').isNotEmpty) ...[
-              pw.SizedBox(height: 0.6 * mm),
-              txt(v('company_name_gu'), size: 11, weight: 600, color: PdfColors.white, maxWidth: 110 * mm),
-            ],
-            pw.SizedBox(height: 1.5 * mm),
-            pw.Text(tagline.toUpperCase(), style: st(size: 8, font: f.semiBold, color: _C.sandLight, spacing: 2.2)),
-            pw.SizedBox(height: 2 * mm),
-            for (final l in addrLines) txt(l, size: 8.3, color: PdfColors.white, maxWidth: 110 * mm),
-            if (contact.isNotEmpty)
-              pw.RichText(text: pw.TextSpan(style: st(size: 8.3, color: PdfColors.white), children: contact)),
-          ]),
-        ),
-        pw.SizedBox(width: 6 * mm),
-        pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, mainAxisSize: pw.MainAxisSize.min, children: [
-          pw.Text(bill.hasTax ? 'TAX INVOICE' : 'INVOICE', style: st(size: 15, font: f.heading, color: PdfColors.white, spacing: 1)),
-          pw.SizedBox(height: 2 * mm),
-          pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 3 * mm, vertical: 0.8 * mm),
-            decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: _C.white70, width: 0.75),
-              borderRadius: pw.BorderRadius.circular(2.4 * mm),
-            ),
-            child: pw.Text(copyLabel.toUpperCase(), style: st(size: 7, font: f.medium, color: PdfColors.white, spacing: 1)),
-          ),
-          pw.SizedBox(height: 3 * mm),
-          pw.RichText(
-            textAlign: pw.TextAlign.right,
-            text: pw.TextSpan(style: st(size: 8.5, color: PdfColors.white), children: [
-              const pw.TextSpan(text: 'GSTIN: '),
-              pw.TextSpan(text: v('gstin').isEmpty ? '—' : v('gstin'), style: pw.TextStyle(font: f.bold)),
-            ]),
-          ),
-          pw.SizedBox(height: 1 * mm),
-          pw.Text('State: ${stateLabel(stateCode, v('state'))}', style: st(size: 8.5, color: PdfColors.white)),
-        ]),
-      ]),
-    );
+    return out;
   }
 
-  pw.Widget footer(pw.Context ctx) => pw.Container(
-        height: 7 * mm,
-        margin: const pw.EdgeInsets.only(top: 6 * mm),
-        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Text('This is a computer-generated invoice.', style: st(size: 7.3, color: _C.footText)),
-          pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}', style: st(size: 7.3, color: _C.footText)),
+  // ---------- page ----------
+  pw.Widget page(String copy, _Chunk chunk, int index, int count) {
+    final isLast = index == count - 1;
+    return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(left: 1 * mm, right: 1 * mm, bottom: 2 * mm),
+        child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+          pw.Expanded(child: count > 1 ? pw.Text('Page ${index + 1} of $count', style: st(size: 6.6, color: _C.muted)) : pw.SizedBox()),
+          pw.Text(bill.hasTax ? 'TAX INVOICE' : 'INVOICE', style: st(size: 9.6, font: f.bold)),
+          pw.Expanded(child: pw.Text(copy, style: st(size: 6.6, font: f.bold), textAlign: pw.TextAlign.right)),
         ]),
-      );
-
-  // ---------- body ----------
-  List<pw.Widget> body() => [
-        meta(),
-        pw.SizedBox(height: 5 * mm),
-        parties(),
-        pw.SizedBox(height: 5 * mm),
-        items(),
-        pw.SizedBox(height: 5 * mm),
-        lower(),
-        if (bill.notes.isNotEmpty) ...[
-          pw.SizedBox(height: 4 * mm),
-          txt('Notes: ${bill.notes}', size: 8.3, color: _C.muted, maxWidth: _contentW),
-        ],
-        pw.SizedBox(height: 6 * mm),
-        foot(),
-      ];
-
-  pw.Widget metaCell(String label, String value, {bool right = true, bool bottom = false, PdfColor color = _C.ink}) =>
+      ),
       pw.Expanded(
         child: pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 3.5 * mm, vertical: 2.6 * mm),
-          decoration: pw.BoxDecoration(
-            border: pw.Border(
-              right: right ? const pw.BorderSide(color: _C.line, width: 0.75) : pw.BorderSide.none,
-              bottom: bottom ? const pw.BorderSide(color: _C.line, width: 0.75) : pw.BorderSide.none,
-            ),
-          ),
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(label.toUpperCase(), style: lbl),
-            pw.SizedBox(height: 0.8 * mm),
-            txt(value.isEmpty ? '—' : value, size: 9.5, weight: 600, color: color, maxWidth: 40 * mm, maxLines: 1),
+          decoration: pw.BoxDecoration(border: pw.Border.all(color: _C.line, width: 1.1), borderRadius: pw.BorderRadius.circular(3.5 * mm)),
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+            section(seller()),
+            section(receiver()),
+            pw.Expanded(child: items(chunk)),
+            section(qtyRow(chunk, isLast)),
+            if (isLast) ...[
+              section(taxRow()),
+              section(transport()),
+              foot(),
+            ] else
+              pw.Container(
+                height: 8 * mm,
+                alignment: pw.Alignment.center,
+                child: pw.Text('Continued on next page…', style: st(size: 7.2, font: f.italic, color: _C.muted)),
+              ),
           ]),
         ),
-      );
-
-  pw.Widget meta() {
-    final pos = bill.posStateCode;
-    final payment = switch (bill.paymentStatus) {
-      'paid' => 'Paid',
-      'partial' => 'Part paid',
-      _ => 'Credit',
-    };
-    return pw.Container(
-      decoration: pw.BoxDecoration(
-        border: pw.Border.all(color: _C.line, width: 0.75),
-        borderRadius: pw.BorderRadius.circular(3 * mm),
       ),
-      child: pw.Column(children: [
-        pw.Row(children: [
-          metaCell('Invoice No.', bill.billNo, bottom: true),
-          metaCell('Invoice Date', Fmt.date(bill.billDate), bottom: true),
-          metaCell('Vehicle No.', bill.vehicleNo, bottom: true),
-          metaCell('E-Way Bill No.', Fmt.ewb(bill.ewayBillNo), right: false, bottom: true, color: _C.leaf),
-        ]),
-        pw.Row(children: [
-          metaCell('Transporter', bill.transporterName),
-          metaCell('LR / Doc No.', [bill.lrNo, Fmt.date(bill.lrDate)].where((e) => e.isNotEmpty).join(' · ')),
-          metaCell('Place of Supply', stateLabel(pos, pos == bill.partyStateCode ? bill.partyState : null)),
-          metaCell('Payment', payment, right: false),
-        ]),
-      ]),
-    );
-  }
-
-  static const _partyTextW = (_contentW - 5 * mm) / 2 - 8 * mm;
-
-  pw.Widget partyBox(String title, ({String primary, String? secondary}) name, List<String> lines, List<pw.InlineSpan> extra) => pw.Expanded(
-        child: pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 4 * mm, vertical: 3.5 * mm),
-          decoration: pw.BoxDecoration(
-            color: _C.cloud,
-            border: pw.Border.all(color: _C.line, width: 0.75),
-            borderRadius: pw.BorderRadius.circular(3 * mm),
-          ),
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(title.toUpperCase(), style: st(size: 7, font: f.bold, color: _C.sage, spacing: 1.5)),
-            pw.SizedBox(height: 1.5 * mm),
-            txt(name.primary, size: 11, weight: 700, color: _C.forest, maxWidth: _partyTextW),
-            if (name.secondary != null) txt(name.secondary!, size: 8.5, color: _C.muted, maxWidth: _partyTextW),
-            pw.SizedBox(height: 1 * mm),
-            for (final l in lines.where((e) => e.trim().isNotEmpty)) txt(l, maxWidth: _partyTextW, lineSpacing: 2),
-            if (extra.isNotEmpty) ...[
-              pw.SizedBox(height: 1 * mm),
-              pw.RichText(text: pw.TextSpan(style: st(), children: extra)),
-            ],
-          ]),
-        ),
-      );
-
-  pw.Widget parties() {
-    final partyName = billText(lang, bill.partyNameGu, bill.partyName);
-    final partyState = bill.partyState.isNotEmpty ? bill.partyState : stateName(bill.partyStateCode);
-    final cityLine = [bill.partyCity, [partyState, bill.partyPincode].where((e) => e.isNotEmpty).join(' – ')]
-        .where((e) => e.isNotEmpty)
-        .join(', ');
-    final billExtra = <pw.InlineSpan>[];
-    if (bill.partyGstin.isNotEmpty) {
-      billExtra.add(const pw.TextSpan(text: 'GSTIN: '));
-      billExtra.add(pw.TextSpan(text: bill.partyGstin, style: pw.TextStyle(font: f.bold)));
-    }
-    if (bill.partyPhone.isNotEmpty) {
-      if (billExtra.isNotEmpty) billExtra.add(const pw.TextSpan(text: '  ·  '));
-      billExtra.add(pw.TextSpan(text: 'Ph: ${bill.partyPhone}'));
-    }
-
-    // Ship To: separate address when given, otherwise the billing address.
-    final shipState = bill.shipStateCode.isNotEmpty ? stateName(bill.shipStateCode) : partyState;
-    final shipPin = bill.shipPincode.isNotEmpty ? bill.shipPincode : bill.partyPincode;
-    final shipLines = bill.shipTo.isNotEmpty
-        ? [...bill.shipTo.split('\n'), [shipState, shipPin].where((e) => e.isNotEmpty).join(' – ')]
-        : [bill.partyAddress, cityLine];
-    final shipExtra = <String>[
-      if (bill.distanceKm > 0) 'Distance: ${bill.distanceKm} km',
-      'Mode: ${transportModes[bill.transportMode] ?? 'Road'}',
-    ].join('  ·  ');
-
-    return pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-      partyBox('Bill To', partyName, [bill.partyAddress, cityLine], billExtra),
-      pw.SizedBox(width: 5 * mm),
-      partyBox('Ship To', partyName, shipLines, [pw.TextSpan(text: shipExtra)]),
     ]);
   }
 
-  pw.Widget items() {
-    final head = st(size: 7.5, font: f.semiBold, color: PdfColors.white, spacing: 0.6);
-    pw.Widget th(String t, {bool right = false}) => pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 2.5 * mm, vertical: 2.6 * mm),
-          child: pw.Text(t.toUpperCase(), style: head, textAlign: right ? pw.TextAlign.right : pw.TextAlign.left),
-        );
-    pw.Widget td(String t, {bool right = false, pw.TextStyle? style}) => pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 2.5 * mm, vertical: 2.8 * mm),
-          child: pw.Text(t, style: style ?? st(), textAlign: right ? pw.TextAlign.right : pw.TextAlign.left),
-        );
+  pw.Widget section(pw.Widget child) =>
+      pw.Container(decoration: const pw.BoxDecoration(border: pw.Border(bottom: _hair)), child: child);
 
-    pw.Widget descCell(BillItem it) {
-      final t = billText(lang, it.descriptionGu, it.description);
-      const w = _contentW - (9 + 30 + 22 + 32) * mm - 5 * mm;
-      return pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 2.5 * mm, vertical: 2.8 * mm),
-        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          txt(t.primary, maxWidth: w),
-          if (t.secondary != null) ...[
-            pw.SizedBox(height: 0.5 * mm),
-            txt(t.secondary!, size: 7.8, color: _C.muted, maxWidth: w),
-          ],
-        ]),
-      );
+  // ---------- seller (from Settings) ----------
+  pw.Widget seller() {
+    final lines = v('address').split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    final pin = v('pincode');
+    if (pin.isNotEmpty && !lines.join(' ').contains(pin)) {
+      if (lines.isEmpty) {
+        lines.add(pin);
+      } else {
+        lines[lines.length - 1] = '${lines.last}-$pin';
+      }
     }
+    final coState = v('state').isNotEmpty ? v('state') : stateName(v('state_code'));
+    final phone = real(v('phone')) ? formatPhone(v('phone')) : '';
+    final pan = real(v('pan')) ? v('pan') : panFromGstin(v('gstin'));
+    final c = st(size: 8.2);
+    return pw.Padding(
+      padding: const pw.EdgeInsets.fromLTRB(6 * mm, 2.5 * mm, 6 * mm, 3 * mm),
+      child: pw.Column(children: [
+        pw.Text(company.toUpperCase(), style: st(size: 15, font: f.heading), textAlign: pw.TextAlign.center),
+        if (lang != BillLanguage.en && real(v('company_name_gu')))
+          txt(v('company_name_gu'), size: 10, weight: 600, maxWidth: 150 * mm, center: true),
+        pw.SizedBox(height: 0.8 * mm),
+        for (final l in lines) txt('$l,', size: 8.2, maxWidth: 170 * mm, center: true),
+        pw.Text('PHONE : $phone', style: c),
+        pw.Text('STATE : $coState  STATE CODE : ${v('state_code')}', style: c),
+        if (real(v('email'))) pw.Text('EMAIL : ${v('email')}', style: c),
+        pw.SizedBox(height: 0.5 * mm),
+        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.center, children: [
+          pw.Text('GST NO : ', style: st(size: 8.2, font: f.bold)),
+          val(v('gstin').isEmpty ? '[GSTIN]' : v('gstin'), bold: true, size: 8.2),
+          pw.Text('  PAN NO : $pan', style: st(size: 8.2, font: f.bold)),
+        ]),
+      ]),
+    );
+  }
 
-    final units = bill.items.map((e) => e.unit).toSet();
-    final sameUnit = units.length == 1 ? units.first : null;
-    final totalQty = bill.items.fold<double>(0, (a, e) => a + e.qty);
-    final totalAmt = bill.items.fold<double>(0, (a, e) => a + (e.amount != 0 ? e.amount : r2(e.qty * e.rate)));
-    final bold = st(font: f.bold);
+  // ---------- receiver | bill no + consignee ----------
+  pw.Widget kv(String k, pw.Widget value, {double kw = 20, bool boldKey = true}) => pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.SizedBox(width: kw * mm, child: pw.Text(k, style: boldKey ? b7 : st(size: 7.2))),
+          pw.SizedBox(width: 3 * mm, child: pw.Text(':', style: b7)),
+          pw.Expanded(child: value),
+        ],
+      );
 
-    const rowLine = pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _C.line, width: 0.75)));
-    const zebraRow = pw.BoxDecoration(
-        color: _C.zebra, border: pw.Border(bottom: pw.BorderSide(color: _C.line, width: 0.75)));
+  pw.Widget receiver() {
+    final name = billText(lang, bill.partyNameGu, bill.partyName);
+    final partyState = bill.partyState.isNotEmpty ? bill.partyState : stateName(bill.partyStateCode);
+    final cityLine = [bill.partyCity, bill.partyPincode].where((e) => e.isNotEmpty).join(' - ');
+    final lines = [...bill.partyAddress.split('\n'), cityLine].map((l) => l.trim()).where((l) => l.isNotEmpty);
+    final phone = bill.partyPhone;
+    const leftW = (194 - 94 - 4) * mm;
+
+    final left = pw.Padding(
+      padding: const pw.EdgeInsets.fromLTRB(2 * mm, 1.6 * mm, 2 * mm, 1.8 * mm),
+      child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Text('DETAIL OF RECEIVER (BILL TO )', style: st(size: 6.2, font: f.bold)),
+        pw.SizedBox(height: 1.2 * mm),
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(left: 3 * mm),
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            txt(name.primary, size: 8.6, weight: 700, maxWidth: leftW),
+            if (name.secondary != null) txt(name.secondary!, size: 7, color: _C.muted, maxWidth: leftW),
+            for (final l in lines) txt(l, size: 8, maxWidth: leftW),
+          ]),
+        ),
+        pw.SizedBox(height: 1.8 * mm),
+        pw.RichText(text: pw.TextSpan(style: st(), children: [
+          pw.TextSpan(text: 'PLACE OF SUPPLY : ', style: pw.TextStyle(font: f.bold)),
+          pw.TextSpan(text: stateName(bill.posStateCode)),
+        ])),
+        pw.SizedBox(height: 0.6 * mm),
+        kv('STATE', pw.RichText(text: pw.TextSpan(style: st(size: 7.2), children: [
+          pw.TextSpan(text: '$partyState  '),
+          pw.TextSpan(text: 'STATE CODE : ', style: pw.TextStyle(font: f.bold)),
+          pw.TextSpan(text: bill.partyStateCode),
+        ]))),
+        kv('PHONE', pw.Text(phone.isNotEmpty && !_isMobile(phone) ? phone : '', style: st(size: 7.2))),
+        kv('MOBILE', pw.Text(_isMobile(phone) ? formatPhone(phone) : '', style: st(size: 7.2))),
+        kv('GST NO', pw.Text(bill.partyGstin, style: st(size: 7.2))),
+        kv('PAN NO', pw.Text(panFromGstin(bill.partyGstin), style: st(size: 7.2))),
+      ]),
+    );
+
+    pw.Widget noRow(String k, String value, {bool big = false, String? dtKey, String dt = ''}) => pw.Container(
+          height: 5.6 * mm,
+          child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+            pw.SizedBox(width: 21 * mm, child: pw.Text(k, style: b7)),
+            pw.SizedBox(width: 3 * mm, child: pw.Text(':', style: b7)),
+            pw.Expanded(child: pw.Text(value, style: big ? st(size: 8.6, font: f.bold) : st(size: 7.2), maxLines: 1)),
+            if (dtKey != null) ...[
+              pw.SizedBox(width: 6 * mm, child: pw.Text(dtKey, style: b7)),
+              pw.SizedBox(width: 3 * mm, child: pw.Text(':', style: b7)),
+              pw.SizedBox(width: 18 * mm, child: pw.Text(dt, style: st(size: 7.2))),
+            ],
+          ]),
+        );
+
+    final shipParts = bill.shipTo.split('\n');
+    final shipLines = [
+      ...shipParts.skip(1),
+      [bill.shipStateCode.isNotEmpty ? stateName(bill.shipStateCode) : '', bill.shipPincode].where((e) => e.isNotEmpty).join(' - '),
+    ].map((l) => l.trim()).where((l) => l.isNotEmpty);
+    const rightW = 86 * mm;
+
+    final right = pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+      pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 1.4 * mm),
+        decoration: const pw.BoxDecoration(border: pw.Border(bottom: _hair)),
+        child: pw.Column(children: [
+          noRow('BILL NO', bill.billNo, big: true, dtKey: 'DT', dt: Fmt.date(bill.billDate)),
+          noRow('CHALLAN NO', '', dtKey: 'DT'),
+          noRow('PO NO', ''),
+          noRow('PO DT', ''),
+        ]),
+      ),
+      pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 1.6 * mm),
+        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Text('DETAIL OF CONSIGNEE (SHIP TO)', style: st(size: 6.2, font: f.bold)),
+          pw.SizedBox(height: 1.2 * mm),
+          if (bill.shipTo.isNotEmpty) ...[
+            pw.Padding(padding: const pw.EdgeInsets.only(left: 3 * mm), child: txt(shipParts.first, size: 8.6, weight: 700, maxWidth: rightW)),
+            for (final l in shipLines) pw.Padding(padding: const pw.EdgeInsets.only(left: 3 * mm), child: txt(l, size: 8, maxWidth: rightW)),
+          ] else
+            pw.Padding(padding: const pw.EdgeInsets.only(left: 3 * mm), child: pw.Text('Same as receiver', style: st(size: 8, color: _C.muted))),
+          pw.SizedBox(height: 2 * mm),
+          pw.Text('GST NO :', style: st(size: 7.2)),
+        ]),
+      ),
+    ]);
 
     return pw.Table(
-      columnWidths: const {
-        0: pw.FixedColumnWidth(9 * mm),
-        1: pw.FlexColumnWidth(),
-        2: pw.FixedColumnWidth(30 * mm),
-        3: pw.FixedColumnWidth(22 * mm),
-        4: pw.FixedColumnWidth(32 * mm),
-      },
-      children: [
-        pw.TableRow(
-          repeat: true,
-          decoration: const pw.BoxDecoration(
-            color: _C.sage,
-            borderRadius: pw.BorderRadius.only(topLeft: pw.Radius.circular(2 * mm), topRight: pw.Radius.circular(2 * mm)),
-          ),
-          children: [
-            th('#'),
-            th('Description of Goods'),
-            th('Qty', right: true),
-            th('Rate (₹)', right: true),
-            th('Amount (₹)', right: true),
-          ],
-        ),
-        for (var i = 0; i < bill.items.length; i++)
-          pw.TableRow(
-            decoration: i.isOdd ? zebraRow : rowLine,
-            children: [
-              td('${i + 1}'),
-              descCell(bill.items[i]),
-              td('${Fmt.qty2(bill.items[i].qty)} ${bill.items[i].unit}', right: true),
-              td(Fmt.amount(bill.items[i].rate), right: true),
-              td(Fmt.amount(bill.items[i].amount != 0 ? bill.items[i].amount : r2(bill.items[i].qty * bill.items[i].rate)),
-                  right: true),
-            ],
-          ),
-        pw.TableRow(
-          decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: _C.sage, width: 1.5))),
-          children: [
-            td(''),
-            td('Total', style: bold),
-            td(sameUnit == null ? Fmt.qty2(totalQty) : '${Fmt.qty2(totalQty)} $sameUnit', right: true, style: bold),
-            td(''),
-            td(Fmt.amount(totalAmt), right: true, style: bold),
-          ],
-        ),
-      ],
+      columnWidths: const {0: pw.FlexColumnWidth(), 1: pw.FixedColumnWidth(94 * mm)},
+      border: const pw.TableBorder(verticalInside: _hair),
+      children: [pw.TableRow(verticalAlignment: pw.TableCellVerticalAlignment.full, children: [left, right])],
     );
   }
 
-  pw.Widget lower() {
-    return pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-      pw.Expanded(
-        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+  // ---------- items: one bordered column per field, rows of equal height ----------
+  pw.Widget items(_Chunk chunk) {
+    final rows = chunk.items;
+    final heights = [for (final it in rows) rowH(it)];
+    const headH = 9 * mm;
+
+    pw.Widget column({double? width, required String head, required pw.Widget Function(int i, BillItem it) cell, bool last = false}) {
+      final body = pw.Container(
+        decoration: last ? null : const pw.BoxDecoration(border: pw.Border(right: _hair)),
+        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
           pw.Container(
-            width: double.infinity,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 4 * mm, vertical: 3.5 * mm),
-            decoration: pw.BoxDecoration(color: _C.mist, borderRadius: pw.BorderRadius.circular(3 * mm)),
-            child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text('AMOUNT IN WORDS', style: lbl),
-              pw.SizedBox(height: 0.8 * mm),
-              pw.Text(amountInWords(bill.total), style: st(size: 9.5, font: f.semiBold, color: _C.forest)),
-            ]),
+            height: headH,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 0.8 * mm, vertical: 1.3 * mm),
+            decoration: const pw.BoxDecoration(border: pw.Border(bottom: _hair)),
+            child: pw.Text(head, style: b7, textAlign: pw.TextAlign.center),
           ),
-          if (bill.hasTax) ...[pw.SizedBox(height: 4 * mm), hsnTable()],
+          for (var i = 0; i < rows.length; i++)
+            pw.Container(
+              height: heights[i],
+              padding: pw.EdgeInsets.fromLTRB(1.4 * mm, i == 0 ? 1 * mm : 0.6 * mm, 1.4 * mm, 0),
+              child: cell(chunk.start + i, rows[i]),
+            ),
         ]),
-      ),
-      pw.SizedBox(width: 6 * mm),
-      pw.SizedBox(width: 72 * mm, child: totals()),
-    ]);
-  }
-
-  /// HSN-wise tax summary. For manual-tax bills the stored CGST/SGST/IGST are spread over the HSN
-  /// groups (see [hsnTaxRows]), so the columns and the total row tie to the stored bill totals.
-  pw.Widget hsnTable() {
-    final rows = hsnTaxRows(
-      bill.items.map((e) => TaxLine(description: e.description, hsn: e.hsn, qty: e.qty, rate: e.rate, gstRate: e.gstRate)).toList(),
-      discount: bill.discount,
-      freight: bill.freight,
-      isIgst: bill.isIgst,
-      taxManual: bill.taxManual,
-      cgst: bill.cgst,
-      sgst: bill.sgst,
-      igst: bill.igst,
-    );
-    final h = st(size: 6.8, font: f.semiBold, color: _C.muted, spacing: 0.6);
-    final c = st(size: 8);
-    final cb = st(size: 8, font: f.bold);
-    pw.Widget cell(String t, pw.TextStyle style, {bool right = true}) => pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 1.6 * mm),
-          child: pw.Text(t, style: style, textAlign: right ? pw.TextAlign.right : pw.TextAlign.left),
-        );
-    const border = pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _C.line, width: 0.75)));
-    const head = pw.BoxDecoration(
-        color: _C.mist, borderRadius: pw.BorderRadius.all(pw.Radius.circular(1.5 * mm)));
-
-    if (bill.taxManual) {
-      // Typed amounts: no per-rate columns (they would not match), one column per tax head used.
-      final heads = [
-        if (bill.cgst > 0) ('CGST Amt', (HsnTaxRow r) => r.cgst, bill.cgst),
-        if (bill.sgst > 0) ('SGST Amt', (HsnTaxRow r) => r.sgst, bill.sgst),
-        if (bill.igst > 0) ('IGST Amt', (HsnTaxRow r) => r.igst, bill.igst),
-      ];
-      final taxable = rows.fold<double>(0, (a, r) => a + r.taxable);
-      return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        pw.Table(children: [
-          pw.TableRow(decoration: head, children: [
-            cell('HSN', h, right: false),
-            cell('TAXABLE VALUE', h),
-            for (final x in heads) cell(x.$1.toUpperCase(), h),
-            cell('TOTAL TAX', h),
-          ]),
-          for (final r in rows)
-            pw.TableRow(decoration: border, children: [
-              cell(r.hsn.isEmpty ? '—' : r.hsn, c, right: false),
-              cell(Fmt.amount(r.taxable), c),
-              for (final x in heads) cell(Fmt.amount(x.$2(r)), c),
-              cell(Fmt.amount(r.tax), c),
-            ]),
-          pw.TableRow(children: [
-            cell('Total', cb, right: false),
-            cell(Fmt.amount(r2(taxable)), cb),
-            for (final x in heads) cell(Fmt.amount(x.$3), cb),
-            cell(Fmt.amount(bill.tax), cb),
-          ]),
-        ]),
-        pw.SizedBox(height: 1 * mm),
-        pw.Text('GST amounts entered manually (${Fmt.rate(effectiveGstRate(bill.tax, bill.taxableValue))}% of taxable value).',
-            style: st(size: 7, color: _C.muted)),
-      ]);
+      );
+      return width == null ? pw.Expanded(child: body) : pw.SizedBox(width: width * mm, child: body);
     }
 
-    final igst = bill.isIgst;
-    final headers = igst
-        ? ['HSN', 'Taxable Value', 'IGST Rate', 'IGST Amount', 'Total Tax']
-        : ['HSN', 'Taxable Value', 'CGST', 'CGST Amt', 'SGST', 'SGST Amt', 'Total Tax'];
-    return pw.Table(children: [
-      pw.TableRow(
-        decoration: head,
-        children: [for (var i = 0; i < headers.length; i++) cell(headers[i].toUpperCase(), h, right: i > 0)],
+    pw.Widget t(String x, {bool right = false, bool center = false}) => pw.Text(x,
+        style: st(), textAlign: center ? pw.TextAlign.center : (right ? pw.TextAlign.right : pw.TextAlign.left), maxLines: 1);
+
+    return pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+      column(width: _wSr, head: 'Sr.\nNo.', cell: (i, it) => t('${i + 1}', center: true)),
+      column(width: _wHsn, head: 'HSN\nCODE', cell: (i, it) => t(it.hsn)),
+      column(
+        head: 'DESCRIPTION',
+        cell: (i, it) {
+          final d = billText(lang, it.descriptionGu, it.description);
+          return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            txt(d.primary.split('\n').first, maxWidth: _descW, maxLines: 1),
+            if (d.secondary != null) txt(d.secondary!, size: 6.6, color: _C.muted, maxWidth: _descW, maxLines: 1),
+          ]);
+        },
       ),
-      for (final r in rows)
-        pw.TableRow(
-          decoration: border,
-          children: igst
-              ? [
-                  cell(r.hsn.isEmpty ? '—' : r.hsn, c, right: false),
-                  cell(Fmt.amount(r.taxable), c),
-                  cell('${Fmt.rate(r.gstRate)}%', c),
-                  cell(Fmt.amount(r.igst), c),
-                  cell(Fmt.amount(r.tax), c),
-                ]
-              : [
-                  cell(r.hsn.isEmpty ? '—' : r.hsn, c, right: false),
-                  cell(Fmt.amount(r.taxable), c),
-                  cell('${Fmt.rate(r.gstRate / 2)}%', c),
-                  cell(Fmt.amount(r.cgst), c),
-                  cell('${Fmt.rate(r.gstRate / 2)}%', c),
-                  cell(Fmt.amount(r.sgst), c),
-                  cell(Fmt.amount(r.tax), c),
-                ],
-        ),
+      column(width: _wQty, head: 'QTY', cell: (i, it) => t(Fmt.qty2(it.qty), right: true)),
+      column(width: _wUom, head: 'UOM', cell: (i, it) => t(it.unit, center: true)),
+      column(width: _wRate, head: 'RATE', cell: (i, it) => t(Fmt.amount(it.rate), right: true)),
+      column(width: _wDisc, head: 'DISC\n%', cell: (i, it) => t('0.00', right: true)),
+      column(width: _wGst, head: 'GST\n%', cell: (i, it) => t(Fmt.amount(it.gstRate), right: true)),
+      column(
+        width: _wAmt,
+        head: 'AMOUNT',
+        last: true,
+        cell: (i, it) => t(Fmt.amount(it.amount != 0 ? it.amount : r2(it.qty * it.rate)), right: true),
+      ),
     ]);
+  }
+
+  pw.Widget qtyRow(_Chunk chunk, bool isLast) {
+    final q = (isLast ? bill.items : chunk.items).fold<double>(0, (a, e) => a + e.qty);
+    final label = isLast ? Fmt.qty2(q) : '${Fmt.qty2(q)} (this page)';
+    return pw.Container(
+      height: 6 * mm,
+      decoration: const pw.BoxDecoration(border: pw.Border(top: _hair)),
+      child: pw.Row(children: [
+        pw.Expanded(child: pw.SizedBox()),
+        pw.Container(
+          width: (_wQty + 20) * mm,
+          alignment: pw.Alignment.topRight,
+          padding: const pw.EdgeInsets.only(right: 1.4 * mm, top: 1.4 * mm),
+          child: pw.Text(label, style: st(), textAlign: pw.TextAlign.right),
+        ),
+        pw.SizedBox(width: (_wUom + _wRate + _wDisc + _wGst + _wAmt) * mm),
+      ]),
+    );
+  }
+
+  // ---------- HSN tax summary | totals ----------
+  pw.Widget taxRow() => pw.Table(
+        columnWidths: const {0: pw.FlexColumnWidth(), 1: pw.FixedColumnWidth(68 * mm)},
+        border: const pw.TableBorder(verticalInside: _hair),
+        children: [pw.TableRow(verticalAlignment: pw.TableCellVerticalAlignment.full, children: [hsnBox(), totals()])],
+      );
+
+  pw.Widget hsnBox() {
+    final rows = bill.hasTax
+        ? hsnTaxRows(
+            bill.items.map((e) => TaxLine(description: e.description, hsn: e.hsn, qty: e.qty, rate: e.rate, gstRate: e.gstRate)).toList(),
+            discount: bill.discount,
+            freight: bill.freight,
+            isIgst: bill.isIgst,
+            taxManual: bill.taxManual,
+            cgst: bill.cgst,
+            sgst: bill.sgst,
+            igst: bill.igst,
+          )
+        : const <HsnTaxRow>[];
+    final showCS = bill.taxManual ? (bill.cgst > 0 || bill.sgst > 0) : !bill.isIgst;
+    final showI = bill.taxManual ? bill.igst > 0 : bill.isIgst;
+    final c = st(size: 6.8);
+    pw.Widget cell(String x, {bool right = true}) => pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 1 * mm, vertical: 0.6 * mm),
+          child: pw.Text(x, style: c, textAlign: right ? pw.TextAlign.right : pw.TextAlign.left),
+        );
+    double pctOf(double amt, double base) => base > 0 ? r2(amt / base * 100) : 0;
+    const under = pw.BoxDecoration(border: pw.Border(bottom: _hair));
+
+    final children = <pw.Widget>[];
+    if (rows.isNotEmpty) {
+      children.add(pw.Table(children: [
+        pw.TableRow(decoration: under, children: [
+          cell('HSN/SAC CODE', right: false),
+          cell('TAX SCHEME', right: false),
+          cell('AMOUNT'),
+          if (showCS) ...[cell('SGST %'), cell('AMT'), cell('CGST %'), cell('AMT')],
+          if (showI) ...[cell('IGST %'), cell('AMT')],
+        ]),
+        for (var k = 0; k < rows.length; k++)
+          pw.TableRow(decoration: k == rows.length - 1 ? under : null, children: [
+            cell(rows[k].hsn.isEmpty ? '—' : rows[k].hsn, right: false),
+            cell('GST @ ${Fmt.amount(bill.taxManual ? pctOf(rows[k].tax, rows[k].taxable) : rows[k].gstRate)}%', right: false),
+            cell(Fmt.amount(rows[k].taxable)),
+            if (showCS) ...[
+              cell(Fmt.amount(bill.taxManual ? pctOf(rows[k].sgst, rows[k].taxable) : rows[k].gstRate / 2)),
+              cell(Fmt.amount(rows[k].sgst)),
+              cell(Fmt.amount(bill.taxManual ? pctOf(rows[k].cgst, rows[k].taxable) : rows[k].gstRate / 2)),
+              cell(Fmt.amount(rows[k].cgst)),
+            ],
+            if (showI) ...[
+              cell(Fmt.amount(bill.taxManual ? pctOf(rows[k].igst, rows[k].taxable) : rows[k].gstRate)),
+              cell(Fmt.amount(rows[k].igst)),
+            ],
+          ]),
+        pw.TableRow(children: [
+          cell(''),
+          cell('TOTAL :', right: false),
+          cell(''),
+          if (showCS) ...[cell(''), cell(Fmt.amount(bill.sgst)), cell(''), cell(Fmt.amount(bill.cgst))],
+          if (showI) ...[cell(''), cell(Fmt.amount(bill.igst))],
+        ]),
+      ]));
+      if (bill.taxManual) {
+        children.add(pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 1 * mm),
+          child: pw.Text('GST amounts entered manually (${Fmt.rate(effectiveGstRate(bill.tax, bill.taxableValue))}% of taxable value).',
+              style: st(size: 6.4, color: _C.muted)),
+        ));
+      }
+    }
+    if (bill.notes.isNotEmpty) {
+      children.add(pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 2.5 * mm),
+        child: txt('NOTE : ${bill.notes}', size: 7, maxWidth: 115 * mm),
+      ));
+    }
+    return pw.Container(
+      constraints: const pw.BoxConstraints(minHeight: 34 * mm),
+      padding: const pw.EdgeInsets.fromLTRB(2.5 * mm, 3 * mm, 1.5 * mm, 2 * mm),
+      child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: children),
+    );
   }
 
   pw.Widget totals() {
-    final rates = bill.items.where((e) => e.gstRate > 0).map((e) => e.gstRate).toSet();
-    final single = rates.length == 1 ? rates.first : null;
-    String withRate(String name, double? r) => r == null ? name : '$name @ ${Fmt.rate(r)}%';
-    // Manual tax: label each head with its effective rate on the taxable value.
-    String headLabel(String name, double amount, double? autoRate) =>
-        bill.taxManual ? withRate(name, effectiveGstRate(amount, bill.taxableValue)) : withRate(name, autoRate);
-
-    pw.Widget row(String l, String r, {bool sep = false}) => pw.Container(
-          padding: pw.EdgeInsets.only(top: sep ? 2.4 * mm : 1.7 * mm, bottom: 1.7 * mm),
-          decoration: sep
-              ? const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: _C.line, width: 0.75)))
-              : null,
-          child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-            pw.Text(l, style: sep ? st(font: f.semiBold) : st(color: _C.muted)),
-            pw.Text(r, style: sep ? st(font: f.semiBold) : st()),
+    // Fixed heights: a stretched Row inside a table cell would otherwise get an unbounded height.
+    pw.Widget row(String l, String r, {bool bottom = false}) => pw.Container(
+          height: 5 * mm,
+          decoration: bottom ? const pw.BoxDecoration(border: pw.Border(bottom: _hair)) : null,
+          child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+            pw.Expanded(
+              child: pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 2.5 * mm, vertical: 1.3 * mm),
+                child: pw.Text(l, style: st(size: 7, font: f.bold), textAlign: pw.TextAlign.right),
+              ),
+            ),
+            pw.Container(
+              width: 27 * mm,
+              padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 1.2 * mm),
+              decoration: const pw.BoxDecoration(border: pw.Border(left: _hair)),
+              child: pw.Text(r, style: st(size: 7.8), textAlign: pw.TextAlign.right),
+            ),
           ]),
         );
-
+    final showCS = bill.taxManual ? (bill.cgst > 0 || bill.sgst > 0) : !bill.isIgst;
+    final showI = bill.taxManual ? bill.igst > 0 : bill.isIgst;
+    final adjusted = bill.discount > 0 || bill.freight > 0;
+    final top = <pw.Widget>[
+      pw.SizedBox(height: 1.5 * mm),
+      row('SUB TOTAL', Fmt.amount(bill.subtotal)),
+      if (bill.discount > 0) row('LESS DISCOUNT', Fmt.amount(bill.discount)),
+      if (bill.freight > 0) row('FREIGHT', Fmt.amount(bill.freight)),
+      if (adjusted) row('TAXABLE VALUE', Fmt.amount(bill.taxableValue)),
+      if (bill.hasTax && showCS) ...[row('TOTAL SGST', Fmt.amount(bill.sgst)), row('TOTAL CGST', Fmt.amount(bill.cgst))],
+      if (bill.hasTax && showI) row('TOTAL IGST', Fmt.amount(bill.igst)),
+    ];
     return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-      row('Sub Total', Fmt.amount(bill.subtotal)),
-      row('Discount', Fmt.amount(bill.discount)),
-      row('Freight', Fmt.amount(bill.freight)),
-      row(bill.hasTax ? 'Taxable Value' : 'Net Value', Fmt.amount(bill.taxableValue), sep: true),
-      if (bill.cgst > 0) row(headLabel('CGST', bill.cgst, single == null ? null : single / 2), Fmt.amount(bill.cgst)),
-      if (bill.sgst > 0) row(headLabel('SGST', bill.sgst, single == null ? null : single / 2), Fmt.amount(bill.sgst)),
-      if (bill.igst > 0) row(headLabel('IGST', bill.igst, single), Fmt.amount(bill.igst)),
-      row('Round Off', Fmt.signed(bill.roundOff)),
-      pw.SizedBox(height: 2.5 * mm),
-      // Sage box sitting on a sand rule (the title bar motif).
+      ...top,
+      // keeps the value column's rule running down to ROUND OFF
       pw.Container(
-        padding: const pw.EdgeInsets.only(bottom: 1.4 * mm),
-        decoration: pw.BoxDecoration(color: _C.sand, borderRadius: pw.BorderRadius.circular(3 * mm)),
-        child: pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 4 * mm, vertical: 3.5 * mm),
-          decoration: pw.BoxDecoration(color: _C.sage, borderRadius: pw.BorderRadius.circular(3 * mm)),
-          child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-            pw.Text('GRAND TOTAL', style: st(size: 7.5, font: f.semiBold, color: PdfColors.white, spacing: 1.5)),
-            pw.Text('₹ ${Fmt.amount(bill.total)}', style: st(size: 15, font: f.bold, color: PdfColors.white)),
-          ]),
-        ),
+        height: 6 * mm,
+        alignment: pw.Alignment.centerRight,
+        child: pw.Container(width: 27 * mm, decoration: const pw.BoxDecoration(border: pw.Border(left: _hair))),
       ),
+      row('ROUND OFF', Fmt.amount(bill.roundOff), bottom: true),
+      pw.SizedBox(height: 8 * mm, child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+        pw.Expanded(
+          child: pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 2.5 * mm, vertical: 2 * mm),
+            child: pw.Text('BILL AMOUNT', style: st(size: 9, font: f.bold), textAlign: pw.TextAlign.right),
+          ),
+        ),
+        pw.Container(
+          width: 27 * mm,
+          padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 2 * mm),
+          decoration: const pw.BoxDecoration(border: pw.Border(left: _hair)),
+          child: pw.Text(Fmt.amount(bill.total), style: st(size: 9.6, font: f.bold), textAlign: pw.TextAlign.right),
+        ),
+      ])),
     ]);
   }
 
-  pw.Widget foot() {
-    pw.Widget h4(String t) => pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 1.5 * mm),
-          child: pw.Text(t.toUpperCase(), style: st(size: 7, font: f.bold, color: _C.sage, spacing: 1.5)),
+  // ---------- transport | amounts in words ----------
+  pw.Widget transport() {
+    final mode = transportModes[bill.transportMode] ?? '';
+    final left = pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 2.5 * mm, vertical: 1.4 * mm),
+      child: pw.Column(children: [
+        kv('MODE OF TRANSPORT', txt([mode, bill.transporterName].where((e) => e.isNotEmpty).join(' · '), size: 7, weight: 700, maxWidth: 62 * mm, maxLines: 1), kw: 34),
+        kv('VEHICLE REG. NO.', pw.Text(bill.vehicleNo, style: b7), kw: 34),
+        kv(
+          'L.R. /A.W. Bill NO',
+          pw.Row(children: [
+            pw.Expanded(child: pw.Text(bill.lrNo, style: st(size: 7.2))),
+            pw.SizedBox(width: 30 * mm, child: pw.Text('DT : ${Fmt.date(bill.lrDate)}', style: st(size: 7.2))),
+          ]),
+          kw: 34,
+        ),
+        kv('E-WAY BILL NO', pw.Text(Fmt.ewb(bill.ewayBillNo), style: b7), kw: 34),
+      ]),
+    );
+    pw.Widget words(String label, num amount) => pw.RichText(
+          text: pw.TextSpan(style: st(size: 7), children: [
+            pw.TextSpan(text: '$label : ', style: pw.TextStyle(font: f.bold)),
+            pw.TextSpan(text: amountInWordsPlain(amount)),
+          ]),
         );
-    pw.TextStyle p(String value) =>
-        _isPlaceholder(value) ? st(size: 8.3, font: f.italic, color: _C.muted, height: 2.2) : st(size: 8.3, height: 2.2);
-    String or(String k, String ph) => v(k).isEmpty ? ph : v(k);
+    final right = pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 1.4 * mm),
+      child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        if (bill.hasTax) ...[words('GST Amount In Words', bill.tax), pw.SizedBox(height: 2.2 * mm)],
+        words('Bill Amount In Words', bill.total),
+      ]),
+    );
+    return pw.Table(
+      columnWidths: const {0: pw.FlexColumnWidth(), 1: pw.FixedColumnWidth(92 * mm)},
+      border: const pw.TableBorder(verticalInside: _hair),
+      children: [pw.TableRow(verticalAlignment: pw.TableCellVerticalAlignment.full, children: [left, right])],
+    );
+  }
 
-    final bankName = or('bank_name', '[Bank name]');
-    final acc = or('bank_account', '[Account no.]');
-    final ifsc = or('bank_ifsc', '[IFSC]');
-    final branch = or('bank_branch', '[Branch]');
-    final terms = or('terms', '[Terms & conditions – to be confirmed by Sharmila Cotton West]');
-
-    return pw.Container(
-      padding: const pw.EdgeInsets.only(top: 4 * mm),
-      decoration: const pw.BoxDecoration(
-        border: pw.Border(top: pw.BorderSide(color: _C.line, width: 0.75, style: pw.BorderStyle.dashed)),
-      ),
-      child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        pw.Expanded(
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            h4('Bank Details'),
-            hasGujarati(bankName) ? txt(bankName, size: 8.3, maxWidth: 55 * mm) : pw.Text(bankName, style: p(bankName)),
-            pw.RichText(text: pw.TextSpan(style: st(size: 8.3), children: [
-              const pw.TextSpan(text: 'A/c: '),
-              pw.TextSpan(text: acc, style: p(acc)),
-            ])),
-            pw.RichText(text: pw.TextSpan(style: st(size: 8.3), children: [
-              const pw.TextSpan(text: 'IFSC: '),
-              pw.TextSpan(text: ifsc, style: p(ifsc)),
-              const pw.TextSpan(text: ' · '),
-              pw.TextSpan(text: branch, style: p(branch)),
-            ])),
-          ]),
-        ),
-        pw.SizedBox(width: 6 * mm),
-        pw.Expanded(
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            h4('Terms & Conditions'),
-            hasGujarati(terms) ? txt(terms, size: 8.3, maxWidth: 55 * mm) : pw.Text(terms, style: p(terms)),
-          ]),
-        ),
-        pw.SizedBox(width: 6 * mm),
-        pw.SizedBox(
-          width: 62 * mm,
-          height: 26 * mm,
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.end,
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text('For $company', style: st(size: 9.5, font: f.bold, color: _C.forest), textAlign: pw.TextAlign.right),
-              pw.Container(
-                width: 62 * mm,
-                padding: const pw.EdgeInsets.only(top: 1.2 * mm),
-                decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: _C.ink, width: 0.75))),
-                child: pw.Text('Authorised Signatory', style: st(size: 8, color: _C.muted), textAlign: pw.TextAlign.right),
-              ),
-            ],
-          ),
+  // ---------- terms | bank | signature ----------
+  pw.Widget foot() {
+    final terms = termLines(real(v('terms')) ? v('terms') : '');
+    final small = st(size: 6.4);
+    final termsCol = pw.Padding(
+      padding: const pw.EdgeInsets.fromLTRB(2.5 * mm, 1.4 * mm, 2.5 * mm, 1.6 * mm),
+      child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Text('Terms & Condition', style: st(size: 6.8, font: f.bold)),
+        if (terms.isEmpty)
+          pw.Text('[Add terms in Settings → Bills]', style: st(size: 6.4, font: f.italic, color: _C.muted))
+        else
+          for (var i = 0; i < terms.length; i++)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(left: 1.5 * mm, top: 0.5 * mm),
+              child: hasGujarati(terms[i]) ? txt('${i + 1}. ${terms[i]}', size: 6.4, maxWidth: 80 * mm) : pw.Text('${i + 1}. ${terms[i]}', style: small),
+            ),
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(left: 4 * mm, top: 1.2 * mm),
+          child: pw.Text('E. & O. E.', style: st(size: 7.4, font: f.bold)),
         ),
       ]),
+    );
+    String or(String k, String ph) => v(k).isEmpty ? ph : v(k);
+    pw.Widget bankRow(String k, String value) => kv(k, val(value, bold: true, size: 6.8), kw: 13);
+    final bankCol = pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 1.4 * mm),
+      child: pw.Column(children: [
+        bankRow('BANK', or('bank_name', '[Bank name]')),
+        bankRow('A/C NO', or('bank_account', '[Account no.]')),
+        bankRow('BRANCH', or('bank_branch', '[Branch]')),
+        bankRow('IFSC', or('bank_ifsc', '[IFSC]')),
+      ]),
+    );
+    final signCol = pw.Container(
+      height: 18 * mm,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 2.5 * mm, vertical: 1.8 * mm),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.end,
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text('For, ${company.toUpperCase()}', style: st(size: 7, font: f.bold), textAlign: pw.TextAlign.right),
+          pw.Text('Authorized Signatory', style: st(size: 7, font: f.bold)),
+        ],
+      ),
+    );
+    return pw.Table(
+      columnWidths: const {0: pw.FlexColumnWidth(), 1: pw.FixedColumnWidth(62 * mm), 2: pw.FixedColumnWidth(62 * mm)},
+      border: const pw.TableBorder(verticalInside: _hair),
+      children: [pw.TableRow(verticalAlignment: pw.TableCellVerticalAlignment.full, children: [termsCol, bankCol, signCol])],
     );
   }
 }

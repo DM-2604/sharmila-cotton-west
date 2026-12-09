@@ -103,8 +103,8 @@ flutter run --dart-define=API_URL=http://192.168.1.20:8787   # real phone on the
 
 ### API URL
 
-- Build-time default: `--dart-define=API_URL=https://scw-api.<subdomain>.workers.dev`
-  (falls back to `http://10.0.2.2:8787`).
+- Build-time default: `https://sharmila-cotton-west-backend-nine.vercel.app`
+  (override with `--dart-define=API_URL=http://10.0.2.2:8787` for local emulator dev).
 - Changeable at runtime: **Settings → Server (API URL)** or the "Server" link on the login screen
   (stored in shared_preferences; "Reset" returns to the build default).
 - Plain `http://` only works in **debug/profile** builds (`android/app/src/debug|profile` manifest +
@@ -128,9 +128,9 @@ flutter run --dart-define=API_URL=http://192.168.1.20:8787   # real phone on the
    `flutter run --release` works).
 4. Build:
    ```bash
-   flutter build apk --release --dart-define=API_URL=https://scw-api.<subdomain>.workers.dev
+   flutter build apk --release --dart-define=API_URL=https://sharmila-cotton-west-backend-nine.vercel.app
    # smaller files, one per CPU type:
-   flutter build apk --release --split-per-abi --dart-define=API_URL=https://...
+   flutter build apk --release --split-per-abi --dart-define=API_URL=https://sharmila-cotton-west-backend-nine.vercel.app
    ```
    Output: `build/app/outputs/flutter-apk/app-release.apk`.
 

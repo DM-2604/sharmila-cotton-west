@@ -1,6 +1,6 @@
-// Small fetch wrapper for the SCW API (Cloudflare Worker).
+// Small fetch wrapper for the SCW API.
 import { cleanPayload } from './text.js';
-export const API_BASE = String(import.meta.env.VITE_API_URL || 'http://localhost:8787').replace(/\/+$/, '');
+export const API_BASE = String(import.meta.env.VITE_API_URL || 'https://sharmila-cotton-west-backend-nine.vercel.app').replace(/\/+$/, '');
 
 const TOKEN_KEY = 'scw_token';
 export const tokenStore = {

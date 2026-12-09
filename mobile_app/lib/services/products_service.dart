@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:image_picker/image_picker.dart';
 
 import '../core/api_client.dart';
 import '../models/models.dart';
@@ -31,8 +31,9 @@ class UploadService {
   final ApiClient api;
   UploadService(this.api);
 
-  Future<String> uploadImage(File file, {required String folder}) async {
-    final res = await api.upload('/api/uploads', file, fields: {'folder': folder});
+  Future<String> uploadImage(XFile file, {required String folder}) async {
+    final bytes = await file.readAsBytes();
+    final res = await api.upload('/api/uploads', bytes, file.name, fields: {'folder': folder});
     return asStr((res as Map)['url']);
   }
 }

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -42,7 +40,7 @@ Future<String?> pickAndUploadImage(BuildContext context, {required String folder
   final uploader = context.read<UploadService>();
   try {
     showDialog<void>(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
-    final url = await uploader.uploadImage(File(picked.path), folder: folder);
+    final url = await uploader.uploadImage(picked, folder: folder);
     if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
     return url;
   } on ApiException catch (e) {

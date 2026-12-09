@@ -27,6 +27,13 @@ export function intToWords(num) {
   return parts.join(' ');
 }
 
+/** 4642.48 -> "Four Thousand Six Hundred Forty-Two And Forty-Eight Paisa Only" (classic tax-invoice wording) */
+export function amountInWords(amount) {
+  const v = Math.round(Math.abs(Number(amount) || 0) * 100);
+  const rupees = Math.floor(v / 100), paise = v % 100;
+  return intToWords(rupees) + (paise ? ' And ' + twoDigits(paise) + ' Paisa' : '') + ' Only';
+}
+
 /** 155555 -> "Indian Rupees One Lakh Fifty-Five Thousand Five Hundred Fifty-Five Only" */
 export function rupeesInWords(amount) {
   const v = Math.round(Math.abs(Number(amount) || 0) * 100);

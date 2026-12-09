@@ -41,7 +41,10 @@ Future<void> showApiUrlDialog(BuildContext context) async {
             TextField(
               controller: ctrl,
               keyboardType: TextInputType.url,
-              decoration: const InputDecoration(labelText: 'API URL', hintText: 'https://scw-api.example.workers.dev'),
+              decoration: const InputDecoration(
+                labelText: 'API URL',
+                hintText: 'https://sharmila-cotton-west-backend-nine.vercel.app',
+              ),
             ),
             const SizedBox(height: 8),
             const Text('Default: ${AppConfig.defaultApiUrl}', style: TextStyle(fontSize: 12)),

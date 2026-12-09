@@ -35,8 +35,8 @@ npm run build && npm run preview   # http://localhost:4173
    - Build command: `npm ci && npm run build`
    - Publish directory: `dist`
    - Rewrite rule: `/*` → `/index.html` (needed so `/portal/...` and other routes load on refresh)
-3. Set the environment variable **`VITE_API_URL`** to your Worker URL, e.g. `https://scw-api.<subdomain>.workers.dev`
-   (no trailing slash). It is baked in at build time, so redeploy after changing it.
+3. Set the environment variable **`VITE_API_URL`** to your API URL: `https://sharmila-cotton-west-backend-nine.vercel.app`
+   (no trailing slash; already set in `website/render.yaml`). It is baked in at build time, so redeploy after changing it.
 4. After the first deploy, add the Render URL (and any custom domain) to `ALLOWED_ORIGINS` in `backend/wrangler.toml`
    and redeploy the Worker, so the browser is allowed to call the API.
 

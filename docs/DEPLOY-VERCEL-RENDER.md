@@ -50,12 +50,12 @@ You will need:
 | `JWT_SECRET` | a long random string (`openssl rand -hex 32`); a *new* one, not shared anywhere |
 | `ALLOWED_ORIGINS` | your Render URL, e.g. `https://sharmila-cotton-west.onrender.com` (use `*` until you know it) |
 
-4. Deploy. Test `https://<project>.vercel.app/api/health`, which should return `{"ok":true}`.
+4. Deploy. Test `https://sharmila-cotton-west-backend-nine.vercel.app/api/health`, which should return `{"ok":true}`.
 
 ## 3. Render (website)
 1. render.com → New → **Blueprint** → the repo → blueprint file `website/render.yaml`.
    (Or New → Static Site: root `website`, build `npm ci && npm run build`, publish `dist`, rewrite `/*` → `/index.html`.)
-2. Set `VITE_API_URL` = your Vercel URL, e.g. `https://<project>.vercel.app` (no trailing slash).
+2. Set `VITE_API_URL` = `https://sharmila-cotton-west-backend-nine.vercel.app` (already set in `website/render.yaml`, no trailing slash).
 3. Deploy, open `/portal`, and create the first admin on the setup screen.
 4. Put the Render URL into Vercel's `ALLOWED_ORIGINS` and redeploy the API.
 

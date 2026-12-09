@@ -16,7 +16,8 @@ const GROUPS = [
   ['Website', [['about', 'About text (About page)', { area: true, span: true, rows: 6 }], ['maps_url', 'Google Maps link', { span: true }]]],
   ['Bank details (printed on bills)', [['bank_name', 'Bank name'], ['bank_account', 'Account number'], ['bank_ifsc', 'IFSC'], ['bank_branch', 'Branch']]],
   ['Bills', [['bill_prefix', 'Bill number prefix', { hint: 'e.g. SCW → SCW/2026-27/0001' }], ['bill_language', 'Names on printed bills', { lang_select: true }],
-    ['terms', 'Terms & conditions', { area: true, span: true, rows: 4 }]]],
+    ['bill_copies', 'Copies to print', { copies_select: true, hint: 'The screen always shows the Original; Print and PDF add the other copies.' }],
+    ['terms', 'Terms & conditions', { area: true, span: true, rows: 4, hint: 'One per line. They are numbered 1, 2, 3… on the bill.' }]]],
 ];
 
 export default function Settings() {
@@ -27,7 +28,7 @@ export default function Settings() {
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { if (data) setF({ bill_language: 'both', ...data }); }, [data]);
+  useEffect(() => { if (data) setF({ bill_language: 'both', bill_copies: '3', ...data }); }, [data]);
   const set = k => e => setF(s => ({ ...s, [k]: e.target.value }));
   async function save(e) {
     e.preventDefault(); setErr('');
@@ -63,6 +64,7 @@ export default function Settings() {
                       <label key={k} className={`field ${o.span ? 'span-all' : ''}`}><span lang={o.lang}>{label}</span>
                         {o.state ? <Select value={f[k] || ''} onChange={set(k)}><option value="">Select</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</Select>
                           : o.lang_select ? <Select value={f[k] || 'both'} onChange={set(k)}><option value="both">Both – ગુજરાતી with English below</option><option value="gu">Gujarati only (ગુજરાતી)</option><option value="en">English only</option></Select>
+                          : o.copies_select ? <Select value={String(f[k] || '3')} onChange={set(k)}><option value="1">1 – Original for Recipient</option><option value="2">2 – Original + Duplicate for Transporter</option><option value="3">3 – Original + Duplicate + Triplicate for Supplier</option></Select>
                           : o.area ? <textarea rows={o.rows || 3} value={f[k] || ''} onChange={set(k)} />
                           : <input value={f[k] || ''} onChange={set(k)} lang={o.lang} />}
                         {o.hint && <span className="hint">{o.hint}</span>}

@@ -44,6 +44,14 @@ String numberToWords(int n) {
   return parts.join(' ');
 }
 
+/// Classic tax-invoice wording: 4642.48 → "Four Thousand Six Hundred Forty Two And Forty Eight Paisa Only".
+String amountInWordsPlain(num amount) {
+  final paiseTotal = (amount.abs() * 100).round();
+  final rupees = paiseTotal ~/ 100;
+  final paise = paiseTotal % 100;
+  return '${numberToWords(rupees)}${paise > 0 ? ' And ${_belowHundred(paise)} Paisa' : ''} Only';
+}
+
 /// Amount in words for invoices: "Indian Rupees One Lakh ... Only" (with paise when present).
 String amountInWords(num amount) {
   final paiseTotal = (amount.abs() * 100).round();

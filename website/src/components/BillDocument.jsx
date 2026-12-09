@@ -1,22 +1,17 @@
-// Renders a bill in the approved design (design/bill-template.html). A4, print-ready.
-import { money, qty, date, signed, ewb, isReal, r2, prettyPhone } from '../lib/format.js';
-import { rupeesInWords } from '../lib/numberToWords.js';
+// Renders a bill in the classic GST tax-invoice layout (see design/bill-template.html). A4, print-ready.
+// Every company detail (name, address, phone, state, email, GSTIN, PAN, bank, terms) comes from Settings,
+// so nothing about the seller is hard-coded here. Settings → "Copies to print" decides how many copies
+// (Original / Duplicate / Triplicate) are printed; the screen always shows the Original.
+import { money, qty, date, ewb, isReal, r2, prettyPhone } from '../lib/format.js';
+import { amountInWords } from '../lib/numberToWords.js';
 import { hsnSummary } from '../lib/taxSummary.js';
-import { stateLabel, modeName } from '../lib/states.js';
+import { stateName, modeName } from '../lib/states.js';
 import '../styles/bill.css';
 
-const Ph = ({ v, label }) => (isReal(v) ? v : <span className="ph">{v || `[${label}]`}</span>);
-const Logo = () => (
-  <svg width="42" height="42" viewBox="0 0 64 64" aria-hidden="true">
-    <path d="M32 40 L22 56 M32 40 L42 56 M32 40 V58" stroke="#3F7D6B" strokeWidth="3" strokeLinecap="round" fill="none" />
-    <circle cx="22" cy="28" r="11" fill="#fff" stroke="#DDE6E1" /><circle cx="42" cy="28" r="11" fill="#fff" stroke="#DDE6E1" />
-    <circle cx="32" cy="18" r="12" fill="#fff" stroke="#DDE6E1" /><circle cx="32" cy="34" r="10" fill="#fff" stroke="#DDE6E1" />
-    <path d="M18 42 Q32 50 46 42" stroke="#D9A85B" strokeWidth="3" fill="none" strokeLinecap="round" />
-  </svg>
-);
+export const COPY_LABELS = ['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR TRANSPORTER', 'TRIPLICATE FOR SUPPLIER'];
 
-const unitOf = items => { const u = [...new Set(items.map(i => i.unit))]; return u.length === 1 ? u[0] : ''; };
-const PAY = { paid: 'Paid', partial: 'Partly paid', unpaid: 'Unpaid' };
+const Ph = ({ v, label }) => (isReal(v) ? v : <span className="ph">{v || `[${label}]`}</span>);
+const pct = n => money(n);
 
 // Bilingual text per bill_language: 'both' = Gujarati prominent + English below, 'gu' or 'en' = one language
 // (falls back to the other language when one is missing).
@@ -34,159 +29,224 @@ function Desc({ gu, en, lang }) {
   return <><span lang={main === gu ? 'gu' : 'en'}>{first}</span>{extra.length > 0 && <small>{extra.join(' · ')}</small>}</>;
 }
 
-export default function BillDocument({ bill, settings: s = {} }) {
+/** PAN is characters 3–12 of a valid GSTIN. */
+const panFromGstin = g => (/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(g || '').toUpperCase()) ? String(g).toUpperCase().slice(2, 12) : '');
+const isMobile = p => /^(\+?91|0)?[6-9]\d{9}$/.test(String(p || '').replace(/[\s-]/g, ''));
+
+/** Terms typed in Settings, one per line; any numbering the user typed is replaced by our own. */
+const termLines = t => String(t || '').split('\n').map(l => l.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean);
+
+export function copyCount(s = {}) {
+  const n = parseInt(s.bill_copies, 10);
+  return n >= 1 && n <= 3 ? n : 3;
+}
+
+function KV({ k, children, bold }) {
+  return <div className="kv"><span className="k">{k}</span><span className="c">:</span><span className={`v ${bold ? 'b' : ''}`}>{children}</span></div>;
+}
+
+function Page({ bill, s, copy, extra }) {
   const items = bill.items || [];
-  const tax = r2((+bill.cgst || 0) + (+bill.sgst || 0) + (+bill.igst || 0));
+  const lang = ['both', 'gu', 'en'].includes(s.bill_language) ? s.bill_language : 'both';
+  const cgst = +bill.cgst || 0, sgst = +bill.sgst || 0, igst = +bill.igst || 0;
+  const tax = r2(cgst + sgst + igst);
   const taxed = tax > 0;
   const sum = taxed ? hsnSummary(bill) : null;
-  const manual = !!Number(bill.tax_manual);
-  const rates = [...new Set(items.map(i => Number(i.gst_rate) || 0))];
-  // Rate in the totals label only for auto tax with a single GST rate; manual amounts carry no nominal rate.
-  const rateLbl = mul => (!manual && rates.length === 1 ? ` @ ${r2(rates[0] * mul)}%` : '');
-  const cgst = +bill.cgst || 0, sgst = +bill.sgst || 0, igst = +bill.igst || 0;
-  const taxRows = !taxed ? [] : manual
-    ? [['CGST', cgst], ['SGST', sgst], ['IGST', igst]].filter(([, v]) => v > 0).map(([n, v]) => [n, v])
-    : +bill.is_igst ? [[`IGST${rateLbl(1)}`, igst]] : [[`CGST${rateLbl(0.5)}`, cgst], [`SGST${rateLbl(0.5)}`, sgst]];
-  const unit = unitOf(items);
   const totalQty = items.reduce((t, i) => t + (+i.qty || 0), 0);
-  const pos = bill.ship_state_code || bill.party_state_code || s.state_code;
+  const discount = +bill.discount || 0, freight = +bill.freight || 0;
+
   const company = isReal(s.company_name) ? s.company_name : 'SHARMILA COTTON WEST';
-  const companyAddr = [s.address, s.pincode && !String(s.address || '').includes(s.pincode) ? s.pincode : ''].filter(Boolean).join(' – ');
-  const partyAddr = [bill.party_address, [bill.party_city, bill.party_state].filter(Boolean).join(', ') + (bill.party_pincode ? ` – ${bill.party_pincode}` : '')]
-    .filter(x => x && x.trim()).join('\n');
-  const lang = ['both', 'gu', 'en'].includes(s.bill_language) ? s.bill_language : 'both';
+  const addrLines = String(s.address || '').split('\n').map(l => l.trim()).filter(Boolean);
+  if (s.pincode && !addrLines.join(' ').includes(s.pincode)) {
+    if (addrLines.length) addrLines[addrLines.length - 1] += `-${s.pincode}`; else addrLines.push(s.pincode);
+  }
+  const coState = s.state || stateName(s.state_code) || '';
+
   const party = pickLang(bill.party_name_gu, bill.party_name, lang);
+  const partyState = bill.party_state || stateName(bill.party_state_code);
+  const cityLine = [bill.party_city, bill.party_pincode].filter(Boolean).join(' - ');
+  const partyLines = [...String(bill.party_address || '').split('\n'), cityLine].map(l => l.trim()).filter(Boolean);
+  const posCode = bill.ship_state_code || bill.party_state_code || s.state_code;
+  const phone = bill.party_phone || '';
+  const [shipName, ...shipRest] = String(bill.ship_to || '').split('\n');
+  const shipLines = [...shipRest, [bill.ship_state_code ? stateName(bill.ship_state_code) : '', bill.ship_pincode].filter(Boolean).join(' - ')]
+    .map(l => l.trim()).filter(Boolean);
+
+  const terms = termLines(isReal(s.terms) ? s.terms : '');
   const wm = bill.status === 'cancelled' ? 'CANCELLED' : bill.status === 'draft' ? 'DRAFT' : '';
+  const showCS = sum ? sum.showCS : !+bill.is_igst;
+  const showI = sum ? sum.showI : !!+bill.is_igst;
 
   return (
-    <div className="inv-page">
+    <div className={`inv-page ${extra ? 'inv-copy-extra' : ''}`}>
       {wm && <div className={`wm ${bill.status === 'cancelled' ? 'cancel' : ''}`}>{wm}</div>}
-      <header>
-        <div className="brand">
-          <div className="logo"><Logo /></div>
-          <div>
-            <h1>{company.toUpperCase()}</h1>
-            {lang !== 'en' && isReal(s.company_name_gu) && <div className="name-gu" lang="gu">{s.company_name_gu}</div>}
-            {isReal(s.tagline) && <div className="tag">{s.tagline.replace(/\.\s*/g, ' · ').replace(/ · $/, '')}</div>}
-            <div className="addr">
-              {companyAddr || 'GIDC, Motipura, Himatnagar, Gujarat – 383001'}
-              {(s.phone || s.email) && <br />}
-              {s.phone && <>Mobile: <b>{isReal(s.phone) ? prettyPhone(s.phone) : <span className="ph">{s.phone}</span>}</b></>}
-              {isReal(s.email) && <>{s.phone ? <>&nbsp;·&nbsp;</> : null}Email: {s.email}</>}
+      <div className="inv-top">
+        <span />
+        <b className="inv-title">{taxed ? 'TAX INVOICE' : 'INVOICE'}</b>
+        <span className="inv-copy">{copy}</span>
+      </div>
+
+      <div className="frame">
+        {/* Seller: everything from Settings */}
+        <section className="seller">
+          <h1>{company.toUpperCase()}</h1>
+          {lang !== 'en' && isReal(s.company_name_gu) && <div className="seller-gu" lang="gu">{s.company_name_gu}</div>}
+          {addrLines.map((l, i) => <div key={i}>{l},</div>)}
+          <div>PHONE : {isReal(s.phone) ? prettyPhone(s.phone) : ''}</div>
+          <div>STATE : {coState}&nbsp; STATE CODE : {s.state_code || ''}</div>
+          {isReal(s.email) && <div>EMAIL : {s.email}</div>}
+          <div className="ids">GST NO : <Ph v={s.gstin} label="GSTIN" />&nbsp; PAN NO : {isReal(s.pan) ? s.pan : panFromGstin(s.gstin)}</div>
+        </section>
+
+        {/* Receiver + bill details */}
+        <section className="rcv">
+          <div className="rcv-l">
+            <div className="cap">DETAIL OF RECEIVER (BILL TO )</div>
+            <div className="pname" lang={party.main === bill.party_name_gu ? 'gu' : 'en'}>{party.main}</div>
+            {party.sub && <div className="psub">{party.sub}</div>}
+            {partyLines.map((l, i) => <div key={i} className="pl">{l}</div>)}
+            <div className="pos"><b>PLACE OF SUPPLY :</b> {stateName(posCode)}</div>
+            <KV k="STATE">{partyState}&nbsp; <b>STATE CODE :</b> {bill.party_state_code || ''}</KV>
+            <KV k="PHONE">{phone && !isMobile(phone) ? phone : ''}</KV>
+            <KV k="MOBILE">{isMobile(phone) ? prettyPhone(phone) : ''}</KV>
+            <KV k="GST NO">{bill.party_gstin || ''}</KV>
+            <KV k="PAN NO">{panFromGstin(bill.party_gstin)}</KV>
+          </div>
+          <div className="rcv-r">
+            <div className="billno">
+              <div className="row"><b className="k">BILL NO</b><b className="c">:</b><b className="v big">{bill.bill_no}</b><b className="k2">DT</b><b className="c">:</b><span className="v2">{date(bill.bill_date)}</span></div>
+              <div className="row"><b className="k">CHALLAN NO</b><b className="c">:</b><span className="v" /><b className="k2">DT</b><b className="c">:</b><span className="v2" /></div>
+              <div className="row"><b className="k">PO NO</b><b className="c">:</b><span className="v" /></div>
+              <div className="row"><b className="k">PO DT</b><b className="c">:</b><span className="v" /></div>
+            </div>
+            <div className="ship">
+              <div className="cap">DETAIL OF CONSIGNEE (SHIP TO)</div>
+              {bill.ship_to
+                ? <><div className="sname">{shipName}</div>{shipLines.map((l, i) => <div key={i} className="pl">{l}</div>)}</>
+                : <div className="pl muted">Same as receiver</div>}
+              <div className="sgst">GST NO :</div>
             </div>
           </div>
-        </div>
-        <div className="doc">
-          <div className="t">{taxed ? 'TAX INVOICE' : 'INVOICE'}</div>
-          <div className="copy">Original for Recipient</div>
-          <div className="gst">GSTIN: <b><Ph v={s.gstin} label="GSTIN" /></b><br />State: {stateLabel(s.state_code || '24')}</div>
-        </div>
-      </header>
+        </section>
 
-      <div className="body">
-        <div className="meta">
-          <div><span className="lbl">Invoice No.</span><b>{bill.bill_no}</b></div>
-          <div><span className="lbl">Invoice Date</span><b>{date(bill.bill_date)}</b></div>
-          <div><span className="lbl">Vehicle No.</span><b>{bill.vehicle_no || '—'}</b></div>
-          <div className="ewb"><span className="lbl">E-Way Bill No.</span><b>{bill.eway_bill_no ? ewb(bill.eway_bill_no) : '—'}</b></div>
-          <div><span className="lbl">Transporter</span><b>{bill.transporter_name || '—'}</b></div>
-          <div><span className="lbl">LR / Doc No.</span><b>{bill.lr_no ? `${bill.lr_no}${bill.lr_date ? ` · ${date(bill.lr_date)}` : ''}` : '—'}</b></div>
-          <div><span className="lbl">Place of Supply</span><b>{stateLabel(pos) || '—'}</b></div>
-          <div><span className="lbl">Payment</span><b>{PAY[bill.payment_status] || '—'}</b></div>
-        </div>
+        {/* Items */}
+        <section className="items-wrap">
+          <table className="items">
+            <colgroup>
+              <col style={{ width: '8mm' }} /><col style={{ width: '19mm' }} /><col />
+              <col style={{ width: '19mm' }} /><col style={{ width: '13mm' }} /><col style={{ width: '18mm' }} />
+              <col style={{ width: '13mm' }} /><col style={{ width: '13mm' }} /><col style={{ width: '24mm' }} />
+            </colgroup>
+            <thead><tr>
+              <th>Sr.<br />No.</th><th>HSN<br />CODE</th><th>DESCRIPTION</th><th>QTY</th><th>UOM</th>
+              <th>RATE</th><th>DISC<br />%</th><th>GST<br />%</th><th>AMOUNT</th>
+            </tr></thead>
+            <tbody>
+              {items.map((it, i) => (
+                <tr key={it.id || i}>
+                  <td className="ctr">{i + 1}</td>
+                  <td>{it.hsn || ''}</td>
+                  <td className="d"><Desc gu={it.description_gu} en={it.description} lang={lang} /></td>
+                  <td className="num">{qty(it.qty)}</td>
+                  <td className="ctr">{it.unit}</td>
+                  <td className="num">{money(it.rate)}</td>
+                  <td className="num">{pct(0)}</td>
+                  <td className="num">{pct(it.gst_rate)}</td>
+                  <td className="num">{money(it.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="qtyrow"><span className="num">{qty(totalQty)}</span></div>
+        </section>
 
-        <div className="parties">
-          <div className="party">
-            <h3>Bill To</h3>
-            <div className="n" lang={party.main === bill.party_name_gu ? 'gu' : 'en'}>{party.main}</div>
-            {party.sub && <div className="n-sub">{party.sub}</div>}
-            {partyAddr && <p>{partyAddr}</p>}
-            {(bill.party_gstin || bill.party_phone) && (
-              <p>{bill.party_gstin && <>GSTIN: <b>{bill.party_gstin}</b></>}{bill.party_gstin && bill.party_phone && <>&nbsp;·&nbsp;</>}{bill.party_phone && <>Ph: {bill.party_phone}</>}</p>
-            )}
-          </div>
-          <div className="party">
-            <h3>Ship To</h3>
-            {bill.ship_to ? (() => {
-              const [n, ...rest] = String(bill.ship_to).split('\n');
-              return <><div className="n">{n}</div>{(rest.length > 0 || bill.ship_pincode) && <p>{[rest.join('\n'), bill.ship_state_code ? stateLabel(bill.ship_state_code) : '', bill.ship_pincode ? `PIN ${bill.ship_pincode}` : ''].filter(Boolean).join('\n')}</p>}</>;
-            })() : <><div className="n">{party.main}</div><p>Same as billing address</p></>}
-            <p>{bill.distance_km ? `Distance: ${bill.distance_km} km` : ''}{bill.distance_km ? <>&nbsp;·&nbsp;</> : ''}Mode: {modeName(bill.transport_mode) || 'Road'}
-              {bill.transporter_id ? <><br />Transporter ID: {bill.transporter_id}</> : null}</p>
-          </div>
-        </div>
-
-        <table className="items">
-          <thead><tr>
-            <th style={{ width: '9mm' }}>#</th><th>Description of Goods</th>
-            <th className="num" style={{ width: '32mm' }}>Qty</th>
-            <th className="num" style={{ width: '22mm' }}>Rate (₹)</th><th className="num" style={{ width: '32mm' }}>Amount (₹)</th>
-          </tr></thead>
-          <tbody>
-            {items.map((it, i) => (
-              <tr key={it.id || i}>
-                <td>{i + 1}</td><td className="d"><Desc gu={it.description_gu} en={it.description} lang={lang} /></td>
-                <td className="num">{qty(it.qty)} {it.unit}</td>
-                <td className="num">{money(it.rate)}</td>
-                <td className="num">{money(it.amount)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot><tr>
-            <td></td><td>Total</td>
-            <td className="num">{unit ? `${qty(totalQty)} ${unit}` : ''}</td><td></td><td className="num">{money(bill.subtotal)}</td>
-          </tr></tfoot>
-        </table>
-
-        <div className="lower">
-          <div>
-            <div className="words"><span className="lbl">Amount in words</span><b>{rupeesInWords(bill.total)}</b></div>
+        {/* HSN-wise tax + totals */}
+        <section className="taxrow">
+          <div className="hsn-box">
             {taxed && (
               <table className="hsn">
                 <thead><tr>
-                  <th style={{ width: '14%' }}>HSN</th><th className="num">Taxable Value</th><th className="num">{sum.manual ? 'Eff. Rate' : sum.isIgst ? 'IGST Rate' : 'GST Rate'}</th>
-                  {sum.showCS && <><th className="num">CGST</th><th className="num">SGST</th></>}
-                  {sum.showI && <th className="num">IGST</th>}
-                  <th className="num">Total Tax</th>
+                  <th>HSN/SAC CODE</th><th>TAX SCHEME</th><th className="num">AMOUNT</th>
+                  {showCS && <><th className="num">SGST %</th><th className="num">AMT</th><th className="num">CGST %</th><th className="num">AMT</th></>}
+                  {showI && <><th className="num">IGST %</th><th className="num">AMT</th></>}
                 </tr></thead>
                 <tbody>
-                  {sum.rows.map(g => (
-                    <tr key={g.hsn + g.rate}><td>{g.hsn}</td><td className="num">{money(g.taxable)}</td><td className="num">{g.rateLabel}</td>
-                      {sum.showCS && <><td className="num">{money(g.cgst)}</td><td className="num">{money(g.sgst)}</td></>}
-                      {sum.showI && <td className="num">{money(g.igst)}</td>}
-                      <td className="num">{money(g.tax)}</td></tr>
-                  ))}
+                  {sum.rows.map(g => {
+                    const half = sum.manual ? (g.taxable ? r2((g.cgst / g.taxable) * 100) : 0) : r2(g.rate / 2);
+                    const halfS = sum.manual ? (g.taxable ? r2((g.sgst / g.taxable) * 100) : 0) : r2(g.rate - g.rate / 2);
+                    const full = sum.manual ? (g.taxable ? r2((g.igst / g.taxable) * 100) : 0) : g.rate;
+                    const scheme = sum.manual ? `GST @ ${pct(g.taxable ? (g.tax / g.taxable) * 100 : 0)}%` : `GST @ ${pct(g.rate)}%`;
+                    return (
+                      <tr key={g.hsn + g.rate}>
+                        <td>{g.hsn}</td><td>{scheme}</td><td className="num">{money(g.taxable)}</td>
+                        {showCS && <><td className="num">{pct(halfS)}</td><td className="num">{money(g.sgst)}</td><td className="num">{pct(half)}</td><td className="num">{money(g.cgst)}</td></>}
+                        {showI && <><td className="num">{pct(full)}</td><td className="num">{money(g.igst)}</td></>}
+                      </tr>
+                    );
+                  })}
                 </tbody>
-                {sum.rows.length > 1 && (
-                  <tfoot><tr><td>Total</td><td className="num">{money(sum.totals.taxable)}</td><td></td>
-                    {sum.showCS && <><td className="num">{money(sum.totals.cgst)}</td><td className="num">{money(sum.totals.sgst)}</td></>}
-                    {sum.showI && <td className="num">{money(sum.totals.igst)}</td>}
-                    <td className="num">{money(sum.totals.tax)}</td></tr></tfoot>
-                )}
+                <tfoot><tr>
+                  <td /><td>TOTAL :</td><td />
+                  {showCS && <><td /><td className="num">{money(sum.totals.sgst)}</td><td /><td className="num">{money(sum.totals.cgst)}</td></>}
+                  {showI && <><td /><td className="num">{money(sum.totals.igst)}</td></>}
+                </tr></tfoot>
               </table>
             )}
-            {bill.notes && <div className="notes"><span className="lbl">Notes</span>{bill.notes}</div>}
+            {bill.notes && <div className="notes"><b>NOTE :</b> {bill.notes}</div>}
           </div>
-          <div>
-            <table className="totals"><tbody>
-              <tr><td>Sub Total</td><td className="num">{money(bill.subtotal)}</td></tr>
-              <tr><td>Discount</td><td className="num">{money(bill.discount)}</td></tr>
-              <tr><td>Freight</td><td className="num">{money(bill.freight)}</td></tr>
-              <tr className="sep"><td>{taxed ? 'Taxable Value' : 'Net Value'}</td><td className="num">{money(bill.taxable_value)}</td></tr>
-              {taxRows.map(([n, v]) => <tr key={n}><td>{n}</td><td className="num">{money(v)}</td></tr>)}
-              <tr><td>Round Off</td><td className="num">{signed(+bill.round_off || 0)}</td></tr>
-            </tbody></table>
-            <div className="grand"><span>Grand Total</span><b>₹ {money(bill.total)}</b></div>
+          <div className="totals">
+            <div className="t-rows">
+              <div className="t"><b>SUB TOTAL</b><span>{money(bill.subtotal)}</span></div>
+              {discount > 0 && <div className="t"><b>LESS DISCOUNT</b><span>{money(discount)}</span></div>}
+              {freight > 0 && <div className="t"><b>FREIGHT</b><span>{money(freight)}</span></div>}
+              {(discount > 0 || freight > 0) && <div className="t"><b>TAXABLE VALUE</b><span>{money(bill.taxable_value)}</span></div>}
+              {showCS && taxed && <><div className="t"><b>TOTAL SGST</b><span>{money(sgst)}</span></div><div className="t"><b>TOTAL CGST</b><span>{money(cgst)}</span></div></>}
+              {showI && taxed && <div className="t"><b>TOTAL IGST</b><span>{money(igst)}</span></div>}
+            </div>
+            <div className="t ro"><b>ROUND OFF</b><span>{money(+bill.round_off || 0)}</span></div>
+            <div className="grand"><b>BILL AMOUNT</b><b>{money(bill.total)}</b></div>
           </div>
-        </div>
+        </section>
 
-        <div className="foot">
-          <div><h4>Bank Details</h4><p><Ph v={s.bank_name} label="Bank name" /><br />A/c: <Ph v={s.bank_account} label="Account no." /><br />IFSC: <Ph v={s.bank_ifsc} label="IFSC" /> · <Ph v={s.bank_branch} label="Branch" /></p></div>
-          <div><h4>Terms &amp; Conditions</h4>{isReal(s.terms) ? <p>{s.terms}</p> : <p className="ph">[Terms &amp; conditions – to be confirmed by {company}]</p>}</div>
-          <div className="sign"><div className="for">For {company.toUpperCase()}</div><div className="line">Authorised Signatory</div></div>
-        </div>
+        {/* Transport + amounts in words */}
+        <section className="trans">
+          <div className="trans-l">
+            <KV k="MODE OF TRANSPORT" bold>{modeName(bill.transport_mode) || ''}{bill.transporter_name ? ` · ${bill.transporter_name}` : ''}</KV>
+            <KV k="VEHICLE REG. NO." bold>{bill.vehicle_no || ''}</KV>
+            <div className="kv lr"><span className="k">L.R. /A.W. Bill NO</span><span className="c">:</span><span className="v">{bill.lr_no || ''}</span><span className="dt">DT : {date(bill.lr_date)}</span></div>
+            <KV k="E-WAY BILL NO" bold>{bill.eway_bill_no ? ewb(bill.eway_bill_no) : ''}</KV>
+          </div>
+          <div className="trans-r">
+            {taxed && <p><b>GST Amount In Words :</b> {amountInWords(tax)}</p>}
+            <p><b>Bill Amount In Words :</b> {amountInWords(bill.total)}</p>
+          </div>
+        </section>
+
+        {/* Terms, bank, signature */}
+        <section className="foot">
+          <div className="terms">
+            <b>Terms &amp; Condition</b>
+            {terms.length ? <ol>{terms.map((t, i) => <li key={i}>{t}</li>)}</ol> : <p className="ph">[Add terms in Settings → Bills]</p>}
+            <b className="eoe">E. &amp; O. E.</b>
+          </div>
+          <div className="bank">
+            <KV k="BANK" bold><Ph v={s.bank_name} label="Bank name" /></KV>
+            <KV k="A/C NO" bold><Ph v={s.bank_account} label="Account no." /></KV>
+            <KV k="BRANCH" bold><Ph v={s.bank_branch} label="Branch" /></KV>
+            <KV k="IFSC" bold><Ph v={s.bank_ifsc} label="IFSC" /></KV>
+          </div>
+          <div className="sign">
+            <b>For, {company.toUpperCase()}</b>
+            <b>Authorized Signatory</b>
+          </div>
+        </section>
       </div>
-      <div className="bottom"><span>This is a computer-generated invoice.</span><span>{bill.bill_no}</span></div>
     </div>
   );
+}
+
+/** One page per copy. Extra copies are hidden on screen and appear only when printing. */
+export default function BillDocument({ bill, settings: s = {}, copies }) {
+  const n = copies || copyCount(s);
+  return <>{COPY_LABELS.slice(0, n).map((label, i) => <Page key={label} bill={bill} s={s} copy={label} extra={i > 0} />)}</>;
 }

@@ -4,9 +4,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// App configuration persisted in shared_preferences.
 ///
 /// The default API URL comes from `--dart-define=API_URL=https://...` at build time and
-/// falls back to the Android emulator's alias for the host machine.
+/// falls back to the live backend URL.
 class AppConfig extends ChangeNotifier {
-  static const defaultApiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://10.0.2.2:8787');
+  static const defaultApiUrl = String.fromEnvironment(
+    'API_URL',
+    defaultValue: 'https://sharmila-cotton-west-backend-nine.vercel.app',
+  );
   static const _kApiUrl = 'api_url';
 
   final SharedPreferences prefs;

@@ -9,8 +9,7 @@ services:
     pullRequestPreviewsEnabled: false
     envVars:
       - key: VITE_API_URL
-        # Your API URL on Vercel, e.g. https://sharmila-cotton-west-api.vercel.app (no trailing slash)
-        sync: false
+        value: https://sharmila-cotton-west-backend-nine.vercel.app
       - key: NODE_VERSION
         value: "20"
     headers:
