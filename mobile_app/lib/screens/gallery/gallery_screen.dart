@@ -10,6 +10,7 @@ import '../../services/gallery_service.dart';
 import '../../services/products_service.dart';
 import '../../widgets/common.dart';
 import '../../widgets/image_upload.dart';
+import '../../core/i18n.dart';
 
 /// Website gallery manager: "Product photos" and "Memories" tabs.
 class GalleryScreen extends StatelessWidget {
@@ -31,8 +32,8 @@ class _GalleryAppBar extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize => const Size.fromHeight(kToolbarHeight + 48);
   @override
   Widget build(BuildContext context) => AppBar(
-        title: const Text('Gallery'),
-        bottom: const TabBar(tabs: [Tab(text: 'Product photos'), Tab(text: 'Memories')]),
+        title: Text('Gallery'.tr),
+        bottom: TabBar(tabs: [Tab(text: 'Product photos'.tr), Tab(text: 'Memories'.tr)]),
       );
 }
 
@@ -95,7 +96,7 @@ class _GalleryTabState extends State<_GalleryTab> with AutomaticKeepAliveClientM
         heroTag: 'gallery-${widget.type}',
         onPressed: _add,
         icon: const Icon(Icons.add_a_photo_outlined),
-        label: const Text('Add photo'),
+        label: Text('Add photo'.tr),
       ),
       body: RefreshIndicator(
         onRefresh: _load,
@@ -106,8 +107,8 @@ class _GalleryTabState extends State<_GalleryTab> with AutomaticKeepAliveClientM
                     const SizedBox(height: 80),
                     EmptyState(
                       icon: widget.type == 'product' ? Icons.grass : Icons.celebration_outlined,
-                      title: widget.type == 'product' ? 'No product photos' : 'No memories yet',
-                      message: 'Photos added here appear on the website gallery.',
+                      title: widget.type == 'product' ? 'No product photos'.tr : 'No memories yet'.tr,
+                      message: 'Photos added here appear on the website gallery.'.tr,
                     ),
                   ])
                 : GridView.builder(
@@ -129,7 +130,7 @@ class _GalleryTabState extends State<_GalleryTab> with AutomaticKeepAliveClientM
                             Padding(
                               padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(g.title.isEmpty ? '(untitled)' : g.title,
+                                Text(g.title.isEmpty ? '(untitled)'.tr : g.title,
                                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                                 Text(
                                   [if (g.album.isNotEmpty) g.album, if (g.takenOn.isNotEmpty) Fmt.date(g.takenOn)].join(' · '),
@@ -199,7 +200,7 @@ class _GalleryFormScreenState extends State<GalleryFormScreen> {
             sortOrder: g.sortOrder,
           ));
       if (mounted) {
-        showSnack(context, 'Photo saved');
+        showSnack(context, 'Photo saved'.tr);
         Navigator.pop(context, saved);
       }
     } catch (e) {
@@ -210,13 +211,13 @@ class _GalleryFormScreenState extends State<GalleryFormScreen> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, 'Delete photo?', 'It will be removed from the website gallery.', ok: 'Delete', destructive: true)) return;
+    if (!await confirm(context, 'Delete photo?'.tr, 'It will be removed from the website gallery.'.tr, ok: 'Delete'.tr, destructive: true)) return;
     if (!mounted) return;
     final svc = context.read<GalleryService>();
     final ok = await runBusy(context, () async {
       await svc.delete(g.id!);
       return true;
-    }, success: 'Photo deleted');
+    }, success: 'Photo deleted'.tr);
     if (ok == true && mounted) Navigator.pop(context, g);
   }
 
@@ -225,7 +226,7 @@ class _GalleryFormScreenState extends State<GalleryFormScreen> {
     final config = context.watch<AppConfig>();
     return Scaffold(
       appBar: AppBar(
-        title: Text(g.id == null ? 'Add photo' : 'Edit photo'),
+        title: Text(g.id == null ? 'Add photo'.tr : 'Edit photo'.tr),
         actions: [if (g.id != null) IconButton(onPressed: _delete, icon: const Icon(Icons.delete_outline))],
       ),
       body: ListView(padding: const EdgeInsets.all(16), keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, children: [
@@ -242,26 +243,26 @@ class _GalleryFormScreenState extends State<GalleryFormScreen> {
                   if (url != null) setState(() => _image = url);
                 },
                 icon: const Icon(Icons.swap_horiz),
-                label: const Text('Replace'),
+                label: Text('Replace'.tr),
               ),
             ),
           ]),
         ),
         const SizedBox(height: 16),
         SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'product', label: Text('Product photo'), icon: Icon(Icons.grass)),
-            ButtonSegment(value: 'memory', label: Text('Memory'), icon: Icon(Icons.celebration_outlined)),
+          segments: [
+            ButtonSegment(value: 'product', label: Text('Product photo'.tr), icon: const Icon(Icons.grass)),
+            ButtonSegment(value: 'memory', label: Text('Memory'.tr), icon: const Icon(Icons.celebration_outlined)),
           ],
           selected: {_type},
           onSelectionChanged: (s) => setState(() => _type = s.first),
         ),
         const SizedBox(height: 14),
-        TextField(controller: _title, decoration: const InputDecoration(labelText: 'Title')),
+        TextField(controller: _title, decoration: InputDecoration(labelText: 'Title'.tr)),
         const SizedBox(height: 12),
-        TextField(controller: _caption, maxLines: 2, decoration: const InputDecoration(labelText: 'Caption')),
+        TextField(controller: _caption, maxLines: 2, decoration: InputDecoration(labelText: 'Caption'.tr)),
         const SizedBox(height: 12),
-        TextField(controller: _album, decoration: const InputDecoration(labelText: 'Album (e.g. Diwali 2026, Factory)')),
+        TextField(controller: _album, decoration: InputDecoration(labelText: 'Album (e.g. Diwali 2026, Factory)'.tr)),
         const SizedBox(height: 12),
         InkWell(
           onTap: () async {
@@ -275,7 +276,7 @@ class _GalleryFormScreenState extends State<GalleryFormScreen> {
           },
           child: InputDecorator(
             decoration: InputDecoration(
-              labelText: 'Date taken',
+              labelText: 'Date taken'.tr,
               suffixIcon: _date == null
                   ? const Icon(Icons.calendar_today, size: 18)
                   : IconButton(icon: const Icon(Icons.close, size: 18), onPressed: () => setState(() => _date = null)),
@@ -288,9 +289,9 @@ class _GalleryFormScreenState extends State<GalleryFormScreen> {
           DropdownButtonFormField<int?>(
             initialValue: _products.any((p) => p.id == _productId) ? _productId : null,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Linked product (optional)'),
+            decoration: InputDecoration(labelText: 'Linked product (optional)'.tr),
             items: [
-              const DropdownMenuItem<int?>(value: null, child: Text('None')),
+              DropdownMenuItem<int?>(value: null, child: Text('None'.tr)),
               for (final p in _products)
                 DropdownMenuItem<int?>(value: p.id, child: Text(p.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
             ],
@@ -301,7 +302,7 @@ class _GalleryFormScreenState extends State<GalleryFormScreen> {
         FilledButton.icon(
           onPressed: _saving || _image.isEmpty ? null : _save,
           icon: const Icon(Icons.save_outlined),
-          label: const Text('Save'),
+          label: Text('Save'.tr),
         ),
       ]),
     );

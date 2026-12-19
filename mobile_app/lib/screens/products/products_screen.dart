@@ -9,6 +9,7 @@ import '../../models/models.dart';
 import '../../services/products_service.dart';
 import '../../widgets/common.dart';
 import 'product_form_screen.dart';
+import '../../core/i18n.dart';
 
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
@@ -48,7 +49,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   Future<void> _toggle(Product p, bool v) async {
     final svc = context.read<ProductsService>();
-    final updated = await runBusy(context, () => svc.setVisible(p, v), success: v ? 'Shown on website' : 'Hidden from website');
+    final updated = await runBusy(context, () => svc.setVisible(p, v), success: v ? 'Shown on website'.tr : 'Hidden from website'.tr);
     if (updated != null) {
       setState(() => _items = _items!.map((e) => e.id == p.id ? updated : e).toList());
     }
@@ -62,14 +63,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
         .toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Products'),
-        bottom: SearchBarBottom(field: SearchField(hint: 'Search product / ઉત્પાદન', onChanged: (v) => setState(() => _q = v))),
+        title: Text('Products'.tr),
+        bottom: SearchBarBottom(field: SearchField(hint: 'Search product / ઉત્પાદન'.tr, onChanged: (v) => setState(() => _q = v))),
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'products-add',
         onPressed: () => _open(),
         icon: const Icon(Icons.add),
-        label: const Text('Add product'),
+        label: Text('Add product'.tr),
       ),
       body: RefreshIndicator(
         onRefresh: _load,
@@ -80,8 +81,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     const SizedBox(height: 80),
                     EmptyState(
                       icon: Icons.inventory_2_outlined,
-                      title: _q.isEmpty ? 'No products yet' : 'No match',
-                      message: _q.isEmpty ? 'Add the cotton products you sell.' : 'Try another name, HSN or category.',
+                      title: _q.isEmpty ? 'No products yet'.tr : 'No match'.tr,
+                      message: _q.isEmpty ? 'Add the cotton products you sell.'.tr : 'Try another name, HSN or category.'.tr,
                     ),
                   ])
                 : ListView.separated(
@@ -115,7 +116,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           ),
                           Column(children: [
                             Switch(value: p.showOnWebsite, onChanged: (v) => _toggle(p, v)),
-                            const Text('Website', style: TextStyle(fontSize: 10.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
+                            Text('Website'.tr, style: const TextStyle(fontSize: 10.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
                           ]),
                         ]),
                       );

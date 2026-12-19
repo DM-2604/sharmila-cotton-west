@@ -8,15 +8,20 @@ import { usePortalTitle } from './PortalLayout.jsx';
 import Icon from '../../components/Icon.jsx';
 import { PageHead } from './ui.jsx';
 import Select from '../../components/Select.jsx';
+import { PasswordInput } from './Login.jsx';
 
 const GROUPS = [
   ['Company profile', [['company_name', 'Company name (English)'], ['company_name_gu', 'કંપનીનું નામ (ગુજરાતી)', { lang: 'gu' }], ['tagline', 'Tagline'],
     ['gstin', 'GSTIN'], ['pan', 'PAN'], ['address', 'Address', { area: true, span: true }], ['city', 'City'], ['state_code', 'State', { state: true }],
-    ['pincode', 'PIN code'], ['phone', 'Phone'], ['whatsapp', 'WhatsApp number (blank = same as phone)'], ['email', 'Email']]],
+    ['pincode', 'PIN code'], ['phone', 'Phone (website)'],
+    ['bill_phones', 'Phone numbers on bills', { span: true, hint: 'Comma separated, e.g. 94265 66015, 94289 66522. Blank = the phone above.' }], ['whatsapp', 'WhatsApp number (blank = same as phone)'], ['email', 'Email']]],
   ['Website', [['about', 'About text (About page)', { area: true, span: true, rows: 6 }], ['maps_url', 'Google Maps link', { span: true }]]],
   ['Bank details (printed on bills)', [['bank_name', 'Bank name'], ['bank_account', 'Account number'], ['bank_ifsc', 'IFSC'], ['bank_branch', 'Branch']]],
   ['Bills', [['bill_prefix', 'Bill number prefix', { hint: 'e.g. SCW → SCW/2026-27/0001' }], ['bill_language', 'Names on printed bills', { lang_select: true }],
-    ['bill_copies', 'Copies to print', { copies_select: true, hint: 'The screen always shows the Original; Print and PDF add the other copies.' }],
+    ['bill_start_no', 'Next invoice number starts from', { hint: 'e.g. 98 → SCW/2026-27/0098. Numbers already used are never repeated.' }],
+    ['bill_header', 'Line above "TAX INVOICE"', { hint: 'e.g. || Jay Meldi Krupa || (blank = none)' }],
+    ['signatory', 'Signed by', { hint: 'e.g. PROPRIETOR (blank = Authorized Signatory)' }],
+    ['bill_copies', 'Copies to print', { copies_select: true, hint: '1 = Original only (default). With 2 or 3, Print and PDF add the Duplicate / Triplicate pages.' }],
     ['terms', 'Terms & conditions', { area: true, span: true, rows: 4, hint: 'One per line. They are numbered 1, 2, 3… on the bill.' }]]],
 ];
 
@@ -28,7 +33,8 @@ export default function Settings() {
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { if (data) setF({ bill_language: 'both', bill_copies: '3', ...data }); }, [data]);
+  const [base, setBase] = useState({});
+  useEffect(() => { if (data) { setF({ bill_language: 'both', bill_copies: '1', ...data }); setBase(data); } }, [data]);
   const set = k => e => setF(s => ({ ...s, [k]: e.target.value }));
   async function save(e) {
     e.preventDefault(); setErr('');
@@ -36,9 +42,13 @@ export default function Settings() {
     if (f.pincode && !/^\d{6}$/.test(f.pincode.trim())) return setErr('PIN code must be 6 digits.');
     setBusy(true);
     try {
-      const body = Object.fromEntries(GROUPS.flatMap(([, fs]) => fs.map(([k]) => [k, f[k] ?? ''])));
-      body.gstin = (body.gstin || '').toUpperCase(); body.state = stateName(body.state_code) || f.state || '';
-      setF(await api('/api/settings', { method: 'PUT', body })); toast('Settings saved');
+      const all = Object.fromEntries(GROUPS.flatMap(([, fs]) => fs.map(([k]) => [k, f[k] ?? ''])));
+      all.gstin = (all.gstin || '').toUpperCase(); all.state = stateName(all.state_code) || f.state || '';
+      // Send only what changed: one small, fast save.
+      const body = Object.fromEntries(Object.entries(all).filter(([k, v]) => String(v) !== String(base[k] ?? '')));
+      if (!Object.keys(body).length) { toast('No changes to save'); return; }
+      const saved = await api('/api/settings', { method: 'PUT', body });
+      setF(saved); setBase(saved); toast('Settings saved');
     } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   }
   const ICONS = ['building', 'external', 'wallet', 'bill'];
@@ -64,7 +74,7 @@ export default function Settings() {
                       <label key={k} className={`field ${o.span ? 'span-all' : ''}`}><span lang={o.lang}>{label}</span>
                         {o.state ? <Select value={f[k] || ''} onChange={set(k)}><option value="">Select</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</Select>
                           : o.lang_select ? <Select value={f[k] || 'both'} onChange={set(k)}><option value="both">Both – ગુજરાતી with English below</option><option value="gu">Gujarati only (ગુજરાતી)</option><option value="en">English only</option></Select>
-                          : o.copies_select ? <Select value={String(f[k] || '3')} onChange={set(k)}><option value="1">1 – Original for Recipient</option><option value="2">2 – Original + Duplicate for Transporter</option><option value="3">3 – Original + Duplicate + Triplicate for Supplier</option></Select>
+                          : o.copies_select ? <Select value={String(f[k] || '1')} onChange={set(k)}><option value="1">1 – Original for Recipient</option><option value="2">2 – Original + Duplicate for Transporter</option><option value="3">3 – Original + Duplicate + Triplicate for Supplier</option></Select>
                           : o.area ? <textarea rows={o.rows || 3} value={f[k] || ''} onChange={set(k)} />
                           : <input value={f[k] || ''} onChange={set(k)} lang={o.lang} />}
                         {o.hint && <span className="hint">{o.hint}</span>}
@@ -85,27 +95,32 @@ export default function Settings() {
 
 function ChangePassword() {
   const toast = useToast();
-  const [f, setF] = useState({ old_password: '', new_password: '', confirm: '' });
+  const { user, setUser } = useAuth();
+  const [f, setF] = useState({ new_username: user?.username || '', old_password: '', new_password: '' });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const set = k => e => setF(s => ({ ...s, [k]: e.target.value }));
   async function save(e) {
     e.preventDefault(); setErr('');
-    if (f.new_password.length < 8) return setErr('New password must be at least 8 characters.');
-    if (f.new_password !== f.confirm) return setErr('New passwords do not match.');
+    if (!f.new_username.trim()) return setErr('Enter a login ID.');
+    if (!f.old_password) return setErr('Enter your current password to save changes.');
     setBusy(true);
-    try { await api('/api/auth/change-password', { method: 'POST', body: { old_password: f.old_password, new_password: f.new_password } }); setF({ old_password: '', new_password: '', confirm: '' }); toast('Password changed'); }
-    catch (ex) { setErr(ex.message); } finally { setBusy(false); }
+    try {
+      const r = await api('/api/auth/change-password', { method: 'POST', body: f });
+      if (r.user) setUser(r.user);
+      setF({ new_username: r.user?.username || f.new_username, old_password: '', new_password: '' });
+      toast('Login details saved');
+    } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   }
   return (
     <form className="card" onSubmit={save} id="my-password">
-      <div className="card-title"><div className="sec-head"><span className="sec-ic"><Icon name="lock" size={19} /></span><div><h2>My password</h2><p>At least 8 characters.</p></div></div></div>
-      <div className="form-grid-3">
-        <label className="field"><span>Current password</span><input type="password" value={f.old_password} onChange={set('old_password')} autoComplete="current-password" /></label>
-        <label className="field"><span>New password</span><input type="password" value={f.new_password} onChange={set('new_password')} autoComplete="new-password" /></label>
-        <label className="field"><span>Confirm new password</span><input type="password" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" /></label>
+      <div className="card-title"><div className="sec-head"><span className="sec-ic"><Icon name="lock" size={19} /></span><div><h2>Admin login</h2><p>Logged in as <b>{user?.username}</b>. Change the login ID or password; leave New password blank to keep it.</p></div></div></div>
+      <div className="form-grid-3 pw-grid">
+        <label className="field"><span>Login ID (email)</span><input value={f.new_username} onChange={set('new_username')} autoComplete="username" inputMode="email" /></label>
+        <label className="field"><span>Current password</span><PasswordInput value={f.old_password} onChange={set('old_password')} autoComplete="current-password" required={false} /></label>
+        <label className="field"><span>New password</span><PasswordInput value={f.new_password} onChange={set('new_password')} autoComplete="new-password" required={false} /></label>
       </div>
       {err && <div className="alert alert-error" role="alert" style={{ marginTop: 12 }}>{err}</div>}
-      <button className="btn btn-ghost btn-sm" style={{ marginTop: 16 }} disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
+      <button className="btn btn-primary btn-sm" style={{ marginTop: 16 }} disabled={busy}>{busy ? 'Saving…' : 'Save login details'}</button>
     </form>
   );
 }

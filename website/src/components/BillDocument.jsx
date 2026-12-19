@@ -6,6 +6,7 @@ import { money, qty, date, ewb, isReal, r2, prettyPhone } from '../lib/format.js
 import { amountInWords } from '../lib/numberToWords.js';
 import { hsnSummary } from '../lib/taxSummary.js';
 import { stateName, modeName } from '../lib/states.js';
+import meldiMaLogo from '../assets/branding/meldi-ma-logo.png';
 import '../styles/bill.css';
 
 export const COPY_LABELS = ['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR TRANSPORTER', 'TRIPLICATE FOR SUPPLIER'];
@@ -38,14 +39,17 @@ const termLines = t => String(t || '').split('\n').map(l => l.replace(/^\s*\d+[.
 
 export function copyCount(s = {}) {
   const n = parseInt(s.bill_copies, 10);
-  return n >= 1 && n <= 3 ? n : 3;
+  return n >= 1 && n <= 3 ? n : 1; // default: Original only
 }
 
 function KV({ k, children, bold }) {
   return <div className="kv"><span className="k">{k}</span><span className="c">:</span><span className={`v ${bold ? 'b' : ''}`}>{children}</span></div>;
 }
 
-function Page({ bill, s, copy, extra }) {
+function Page({ bill, s, copy, extra, single }) {
+  const sellerPan = isReal(s.pan) ? s.pan : panFromGstin(s.gstin);
+  // Settings → "Phone numbers on bills" (comma separated), else the main phone; two per line.
+  const phones = String(isReal(s.bill_phones) ? s.bill_phones : (s.phone || '')).split(/[,/;\n]/).map(p => p.trim()).filter(p => p && isReal(p)).map(prettyPhone);
   const items = bill.items || [];
   const lang = ['both', 'gu', 'en'].includes(s.bill_language) ? s.bill_language : 'both';
   const cgst = +bill.cgst || 0, sgst = +bill.sgst || 0, igst = +bill.igst || 0;
@@ -56,7 +60,7 @@ function Page({ bill, s, copy, extra }) {
   const discount = +bill.discount || 0, freight = +bill.freight || 0;
 
   const company = isReal(s.company_name) ? s.company_name : 'SHARMILA COTTON WEST';
-  const addrLines = String(s.address || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const addrLines = String(s.address || '').split('\n').map(l => l.trim().replace(/[,\s]+$/, '')).filter(Boolean);
   if (s.pincode && !addrLines.join(' ').includes(s.pincode)) {
     if (addrLines.length) addrLines[addrLines.length - 1] += `-${s.pincode}`; else addrLines.push(s.pincode);
   }
@@ -82,20 +86,32 @@ function Page({ bill, s, copy, extra }) {
       {wm && <div className={`wm ${bill.status === 'cancelled' ? 'cancel' : ''}`}>{wm}</div>}
       <div className="inv-top">
         <span />
-        <b className="inv-title">{taxed ? 'TAX INVOICE' : 'INVOICE'}</b>
-        <span className="inv-copy">{copy}</span>
+        <span className="inv-head">
+          {isReal(s.bill_header) && <span className="inv-blessing">{s.bill_header}</span>}
+          <b className="inv-title">{taxed ? 'TAX INVOICE' : 'INVOICE'}</b>
+        </span>
+        <span className="inv-copy">{single ? '' : copy}</span>
       </div>
 
       <div className="frame">
         {/* Seller: everything from Settings */}
         <section className="seller">
-          <h1>{company.toUpperCase()}</h1>
-          {lang !== 'en' && isReal(s.company_name_gu) && <div className="seller-gu" lang="gu">{s.company_name_gu}</div>}
-          {addrLines.map((l, i) => <div key={i}>{l},</div>)}
-          <div>PHONE : {isReal(s.phone) ? prettyPhone(s.phone) : ''}</div>
-          <div>STATE : {coState}&nbsp; STATE CODE : {s.state_code || ''}</div>
-          {isReal(s.email) && <div>EMAIL : {s.email}</div>}
-          <div className="ids">GST NO : <Ph v={s.gstin} label="GSTIN" />&nbsp; PAN NO : {isReal(s.pan) ? s.pan : panFromGstin(s.gstin)}</div>
+          {/* Like the printed bill book: tax IDs left, mobile numbers right, name and address centred */}
+          <div className="seller-l">
+            <b>GSTIN : <Ph v={s.gstin} label="GSTIN" /></b>
+            {sellerPan && <b>PAN NO : {sellerPan}</b>}
+            <span>STATE : {coState} ({s.state_code || ''})</span>
+            {isReal(s.email) && <span>{s.email}</span>}
+          </div>
+          <div className="seller-c">
+            <img className="seller-logo" src={meldiMaLogo} alt="Meldi Maa" />
+            <h1>{company.toUpperCase()}</h1>
+            {lang !== 'en' && isReal(s.company_name_gu) && <div className="seller-gu" lang="gu">{s.company_name_gu}</div>}
+            {addrLines.map((l, i) => <div key={i}>{l}{i < addrLines.length - 1 ? ',' : ''}</div>)}
+          </div>
+          <div className="seller-r">
+            {phones.map((p, i) => <b key={i}>{i === 0 ? 'Mo. ' : ''}{p.replace(/^\+91 /, '')}</b>)}
+          </div>
         </section>
 
         {/* Receiver + bill details */}
@@ -110,14 +126,12 @@ function Page({ bill, s, copy, extra }) {
             <KV k="PHONE">{phone && !isMobile(phone) ? phone : ''}</KV>
             <KV k="MOBILE">{isMobile(phone) ? prettyPhone(phone) : ''}</KV>
             <KV k="GST NO">{bill.party_gstin || ''}</KV>
-            <KV k="PAN NO">{panFromGstin(bill.party_gstin)}</KV>
+            {panFromGstin(bill.party_gstin) && <KV k="PAN NO">{panFromGstin(bill.party_gstin)}</KV>}
           </div>
           <div className="rcv-r">
             <div className="billno">
-              <div className="row"><b className="k">BILL NO</b><b className="c">:</b><b className="v big">{bill.bill_no}</b><b className="k2">DT</b><b className="c">:</b><span className="v2">{date(bill.bill_date)}</span></div>
-              <div className="row"><b className="k">CHALLAN NO</b><b className="c">:</b><span className="v" /><b className="k2">DT</b><b className="c">:</b><span className="v2" /></div>
-              <div className="row"><b className="k">PO NO</b><b className="c">:</b><span className="v" /></div>
-              <div className="row"><b className="k">PO DT</b><b className="c">:</b><span className="v" /></div>
+              <div className="row"><b className="k">BILL NO</b><b className="c">:</b><b className="v big">{bill.bill_no}</b></div>
+              <div className="row"><b className="k">BILL DATE</b><b className="c">:</b><span className="v">{date(bill.bill_date)}</span></div>
             </div>
             <div className="ship">
               <div className="cap">DETAIL OF CONSIGNEE (SHIP TO)</div>
@@ -237,7 +251,7 @@ function Page({ bill, s, copy, extra }) {
           </div>
           <div className="sign">
             <b>For, {company.toUpperCase()}</b>
-            <b>Authorized Signatory</b>
+            <b>{isReal(s.signatory) ? s.signatory.toUpperCase() : 'Authorized Signatory'}</b>
           </div>
         </section>
       </div>
@@ -248,5 +262,5 @@ function Page({ bill, s, copy, extra }) {
 /** One page per copy. Extra copies are hidden on screen and appear only when printing. */
 export default function BillDocument({ bill, settings: s = {}, copies }) {
   const n = copies || copyCount(s);
-  return <>{COPY_LABELS.slice(0, n).map((label, i) => <Page key={label} bill={bill} s={s} copy={label} extra={i > 0} />)}</>;
+  return <>{COPY_LABELS.slice(0, n).map((label, i) => <Page key={label} bill={bill} s={s} copy={label} extra={i > 0} single={n === 1} />)}</>;
 }

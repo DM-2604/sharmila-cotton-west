@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Sage: fallback colour for the launcher icon; the adaptive icon uses drawable/ic_launcher_background. -->
-    <color name="ic_launcher_background">#3F7D6B</color>
+    <!-- Cream behind the Meldi Maa adaptive launcher icon (design/branding/meldi-ma). -->
+    <color name="ic_launcher_background">#FFFDF8</color>
     <!-- Cloud: native launch screen, matches the Flutter splash. -->
     <color name="launch_background">#F4F7F5</color>
 </resources>

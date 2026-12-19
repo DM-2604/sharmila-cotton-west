@@ -29,8 +29,18 @@
 .side-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
 .side-brand-text b { font-size: 1rem; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
 .side-brand-text small { font-size: .72rem; color: var(--muted); white-space: nowrap; }
-.brand-tile { display: grid; place-items: center; flex: none; border-radius: 12px; background: var(--grad); box-shadow: 0 6px 16px rgba(92,122,107,.25), inset 0 0 0 1px rgba(255,255,255,.15); }
-.brand-tile svg circle { stroke: rgba(255,255,255,.0); }
+.brand-tile { display: grid; place-items: center; flex: none; border-radius: 12px; background: #FFFDF8; box-shadow: 0 6px 16px rgba(92,122,107,.22), inset 0 0 0 2px var(--sage-100); overflow: hidden; }
+
+/* Meldi Maa logo (panel only) */
+.meldi-logo { display: block; object-fit: contain; user-select: none; }
+
+/* Panel loader: Meldi Maa logo inside a spinning sage ring */
+.p-loader { --sz: 64px; position: relative; width: var(--sz); height: var(--sz); margin: 48px auto; border-radius: 50%; background: #FFFDF8; box-shadow: 0 6px 18px rgba(92,122,107,.18); display: grid; place-items: center; }
+.p-loader.inline { margin: 28px auto; }
+.p-loader img { width: 74%; height: 74%; object-fit: contain; user-select: none; }
+.p-loader .ring { position: absolute; inset: 0; border-radius: 50%; border: max(2.5px, calc(var(--sz) * .045)) solid var(--sage-100); border-top-color: var(--sage); animation: spin .8s linear infinite; }
+.p-boot { min-height: 100vh; display: grid; place-items: center; background: #F7F6F2; }
+@media (prefers-reduced-motion: reduce) { .p-loader .ring { animation-duration: 2.4s; } }
 .side-close { display: none; }
 .side-nav { display: flex; flex-direction: column; gap: 3px; }
 .side-label { font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #A39B90; padding: 14px 12px 6px; white-space: nowrap; }
@@ -671,7 +681,7 @@ a.stat:hover { transform: translateY(-2px); box-shadow: var(--sh-3); }
 .auth-brand::after { width: 360px; height: 360px; left: -140px; bottom: -160px; background: rgba(255,255,255,.06); }
 .auth-brand > * { position: relative; z-index: 1; }
 .auth-logo { display: flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; }
-.auth-logo .brand-tile { background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.15); }
+.auth-logo .brand-tile { background: #FFFDF8; box-shadow: 0 10px 30px rgba(0,0,0,.15), inset 0 0 0 2px var(--sage-100); }
 .auth-logo b { display: block; font-size: 1.02rem; font-weight: 800; letter-spacing: .02em; }
 .auth-logo small { font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; opacity: .8; }
 .auth-brand h2 { color: #fff; font-size: clamp(1.9rem, 3.4vw, 2.9rem); font-weight: 800; line-height: 1.08; margin: 0 0 14px; max-width: 520px; }
@@ -691,9 +701,10 @@ a.stat:hover { transform: translateY(-2px); box-shadow: var(--sh-3); }
 .auth-card form { display: grid; gap: 16px; }
 .auth-card .field input { height: 50px; border-radius: 14px; font-size: 1rem; }
 .auth-card .btn-primary { height: 52px; border-radius: 14px; font-size: 1rem; margin-top: 4px; }
-.auth-card .pw { position: relative; }
-.auth-card .pw button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); padding: 8px; border-radius: 10px; cursor: pointer; }
-.auth-card .pw button:hover { background: var(--sage-100); color: var(--forest); }
+.auth-card .pw, .pw-grid .pw { position: relative; }
+.pw-grid .pw input { width: 100%; padding-right: 44px; }
+.auth-card .pw button, .pw-grid .pw button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); padding: 8px; border-radius: 10px; cursor: pointer; }
+.auth-card .pw button:hover, .pw-grid .pw button:hover { background: var(--sage-100); color: var(--forest); }
 .auth-card .pw input { padding-right: 46px; }
 .auth-card .help { font-size: .84rem; color: var(--muted); margin-top: 22px; text-align: center; }
 .auth-card .help a { color: var(--sage); font-weight: 700; text-decoration: none; }

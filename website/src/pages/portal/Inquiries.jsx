@@ -5,7 +5,7 @@ import { date } from '../../lib/format.js';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
 import Icon from '../../components/Icon.jsx';
-import { Avatar, Empty, PageHead } from './ui.jsx';
+import { Avatar, Empty, PageHead, Loading } from './ui.jsx';
 
 export default function Inquiries() {
   usePortalTitle('Enquiries');
@@ -26,7 +26,7 @@ export default function Inquiries() {
         </div>
       </div>
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error.message}</div>}
-      {loading && !list.length ? <div className="spinner" />
+      {loading && !list.length ? <Loading inline />
         : !list.length ? <div className="card"><Empty icon="inbox" title={show === '0' ? 'Inbox zero' : 'No enquiries here'}>{show === '0' ? 'All website enquiries have been handled.' : 'Enquiries from the website appear here.'}</Empty></div>
         : (
           <div className="enq-list">

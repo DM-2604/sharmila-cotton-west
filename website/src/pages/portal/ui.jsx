@@ -1,7 +1,7 @@
 // Small building blocks shared by the portal screens.
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import CottonMark from '../../components/CottonMark.jsx';
+import meldiMaLogo from '../../assets/branding/meldi-ma-logo.png';
 import Icon from '../../components/Icon.jsx';
 
 export function PageHead({ title, sub, eyebrow, back, children }) {
@@ -23,7 +23,7 @@ export function Empty({ icon, title, children, action, compact }) {
     <div className={`p-empty ${compact ? 'compact' : ''}`}>
       <div className="p-empty-art" aria-hidden="true">
         <span className="ring" />
-        {icon ? <Icon name={icon} size={compact ? 22 : 28} /> : <CottonMark size={compact ? 34 : 46} />}
+        {icon ? <Icon name={icon} size={compact ? 22 : 28} /> : <MeldiMaLogo size={compact ? 34 : 46} />}
       </div>
       <h3>{title}</h3>
       {children && <p>{children}</p>}
@@ -52,7 +52,20 @@ export function initials(name) {
 
 export const Avatar = ({ name, tone = 0 }) => <span className={`p-avatar t${tone % 4}`} aria-hidden="true">{initials(name)}</span>;
 
-export const Loading = () => <div className="spinner" role="status" aria-label="Loading" />;
+/** Meldi Maa logo (staff panel and bills only; the public website keeps its own mark). */
+export function MeldiMaLogo({ size = 40, className = '' }) {
+  return <img src={meldiMaLogo} width={size} height={size} alt="Meldi Maa" className={`meldi-logo ${className}`} draggable="false" />;
+}
+
+/** Panel loader: the Meldi Maa logo inside a spinning sage ring. */
+export function Loading({ size = 64, inline = false }) {
+  return (
+    <div className={`p-loader ${inline ? 'inline' : ''}`} role="status" aria-label="Loading" style={{ '--sz': `${size}px` }}>
+      <span className="ring" aria-hidden="true" />
+      <img src={meldiMaLogo} alt="" draggable="false" />
+    </div>
+  );
+}
 
 /** "← Back": history back when the user came from inside the app, otherwise the fallback route. */
 export function BackButton({ fallback = '/portal/bills', label = 'Back', confirmMsg }) {

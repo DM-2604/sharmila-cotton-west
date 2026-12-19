@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/config.dart';
 import '../../core/theme.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/brand.dart';
 import '../../widgets/common.dart';
-import '../settings/api_url_dialog.dart';
+import '../../core/i18n.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -46,7 +45,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final apiUrl = context.watch<AppConfig>().apiUrl;
     return Scaffold(
       backgroundColor: AppColors.cloud,
       body: SingleChildScrollView(
@@ -66,16 +64,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Staff login', style: Theme.of(context).textTheme.headlineSmall),
+                      Text('Staff login'.tr, style: Theme.of(context).textTheme.headlineSmall),
                       const SizedBox(height: 4),
-                      const Text('Billing, e-way bills, products and gallery', style: TextStyle(color: AppColors.muted)),
+                      Text('Billing, e-way bills, products and gallery'.tr, style: const TextStyle(color: AppColors.muted)),
                       const SizedBox(height: 24),
                       TextFormField(
                         controller: _user,
                         autofillHints: const [AutofillHints.username],
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(labelText: 'Username', prefixIcon: Icon(Icons.person_outline)),
-                        validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your username' : null,
+                        decoration: InputDecoration(labelText: 'Username'.tr, prefixIcon: const Icon(Icons.person_outline)),
+                        validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your username'.tr : null,
                       ),
                       const SizedBox(height: 14),
                       TextFormField(
@@ -84,14 +82,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         autofillHints: const [AutofillHints.password],
                         onFieldSubmitted: (_) => _submit(),
                         decoration: InputDecoration(
-                          labelText: 'Password',
+                          labelText: 'Password'.tr,
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
                             icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
                             onPressed: () => setState(() => _show = !_show),
                           ),
                         ),
-                        validator: (v) => (v ?? '').isEmpty ? 'Enter your password' : null,
+                        validator: (v) => (v ?? '').isEmpty ? 'Enter your password'.tr : null,
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 14),
@@ -114,20 +112,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                 height: 22,
                                 child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                               )
-                            : const Text('Log in'),
+                            : Text('Log in'.tr),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Center(
-              child: TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: AppColors.muted),
-                onPressed: () => showApiUrlDialog(context),
-                icon: const Icon(Icons.dns_outlined, size: 18),
-                label: Text('Server: $apiUrl', overflow: TextOverflow.ellipsis),
               ),
             ),
           ],

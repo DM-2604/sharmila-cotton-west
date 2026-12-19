@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import BillDocument from '../../components/BillDocument.jsx';
 import Icon from '../../components/Icon.jsx';
-import { BackButton, FitPage } from './ui.jsx';
+import { BackButton, FitPage, Loading } from './ui.jsx';
 import '../../styles/portal.css';
 
 export default function BillsPrint() {
@@ -30,7 +30,7 @@ export default function BillsPrint() {
         <button className="btn btn-primary btn-sm" onClick={() => window.print()} disabled={!state.bills}><Icon name="print" size={16} /> Print</button>
       </div>
       {state.err && <div className="alert alert-error" style={{ maxWidth: 794, margin: '0 auto 16px' }}>{state.err}</div>}
-      {!state.bills && !state.err && <div className="spinner" />}
+      {!state.bills && !state.err && <Loading inline />}
       <div className="print-area print-stack">
         {state.bills?.map(b => <FitPage key={b.id}><BillDocument bill={b} settings={state.settings} /></FitPage>)}
       </div>

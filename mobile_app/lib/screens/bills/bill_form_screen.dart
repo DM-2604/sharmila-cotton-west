@@ -10,10 +10,12 @@ import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../services/bills_service.dart';
 import '../../services/drafts_service.dart';
+import '../../services/products_service.dart';
 import '../../services/settings_service.dart';
 import '../../widgets/common.dart';
 import '../../widgets/pickers.dart';
 import 'bill_detail_screen.dart';
+import '../../core/i18n.dart';
 
 /// New bill (optionally from a local draft) or edit of an existing bill.
 ///
@@ -38,6 +40,10 @@ class _ItemRow {
   final qty = TextEditingController();
   final rate = TextEditingController();
 
+  /// Product name as typed, or the picked product's label. Free text is allowed.
+  final name = TextEditingController();
+  final nameFocus = FocusNode();
+
   _ItemRow({this.productId, this.description = '', this.descriptionGu = '', this.hsn = '', this.gstRate = 0, this.unit = 'KGS'});
 
   factory _ItemRow.fromItem(BillItem it) =>
@@ -50,7 +56,8 @@ class _ItemRow {
           unit: it.unit,
         )
         ..qty.text = it.qty == 0 ? '' : Fmt.rate(it.qty)
-        ..rate.text = it.rate == 0 ? '' : Fmt.rate(it.rate);
+        ..rate.text = it.rate == 0 ? '' : Fmt.rate(it.rate)
+        ..name.text = bilingualLabel(it.descriptionGu, it.description);
 
   void applyProduct(Product p) {
     productId = p.id;
@@ -59,7 +66,39 @@ class _ItemRow {
     hsn = p.hsn;
     gstRate = p.gstRate;
     unit = p.unit.isEmpty ? 'KGS' : p.unit;
-    if (p.rate > 0) rate.text = Fmt.rate(p.rate);
+    name.text = label;
+    // The rate is not copied from the product: it is typed for every bill.
+  }
+
+  /// Name typed by hand. An exact product name links that product (HSN, GST, unit); anything else is a
+  /// free-text item without HSN/GST, which the website accepts as it is.
+  void applyTyped(String text, List<Product> products) {
+    final t = clean(text).toLowerCase();
+    if (t.isEmpty) {
+      productId = null;
+      description = descriptionGu = '';
+      return;
+    }
+    if (t == clean(label).toLowerCase()) return; // unchanged
+    for (final p in products) {
+      if ([p.name, p.nameGu, p.label].any((n) => clean(n).toLowerCase() == t)) {
+        final keep = name.selection;
+        applyProduct(p);
+        name.text = text;
+        name.selection = keep;
+        return;
+      }
+    }
+    productId = null;
+    hsn = '';
+    gstRate = 0;
+    if (hasGujarati(text)) {
+      descriptionGu = clean(text);
+      description = '';
+    } else {
+      description = clean(text);
+      descriptionGu = '';
+    }
   }
 
   bool get hasProduct => clean(description).isNotEmpty || clean(descriptionGu).isNotEmpty;
@@ -87,6 +126,8 @@ class _ItemRow {
   void dispose() {
     qty.dispose();
     rate.dispose();
+    name.dispose();
+    nameFocus.dispose();
   }
 }
 
@@ -113,6 +154,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
   String _shipState = '';
   final _notes = TextEditingController();
   String _status = 'final';
+  bool _wasFinal = false; // a final bill keeps its invoice number: it cannot go back to draft
   String _payment = 'unpaid';
 
   // CGST/SGST/IGST amounts. While [_taxManual] is false they mirror the live calculation;
@@ -135,6 +177,16 @@ class _BillFormScreenState extends State<BillFormScreen> {
     }
     if (_items.isEmpty) _items.add(_ItemRow());
     context.read<SettingsService>().load().catchError((_) => <String, String>{});
+    _loadProducts();
+  }
+
+  /// Products for the suggestions under the item name (typing still works if this fails).
+  List<Product> _products = const [];
+  Future<void> _loadProducts() async {
+    try {
+      final list = await context.read<ProductsService>().list();
+      if (mounted) setState(() => _products = list);
+    } catch (_) {}
   }
 
   void _loadFrom(Map<String, dynamic> j, List<BillItem> items) {
@@ -169,6 +221,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
     _shipState = s('ship_state_code');
     _notes.text = s('notes');
     _status = s('status').isEmpty ? 'final' : s('status');
+    _wasFinal = widget.bill != null && _status == 'final';
     _payment = s('payment_status').isEmpty ? 'unpaid' : s('payment_status');
     _taxManual = asBool(j['tax_manual']);
     if (_taxManual) {
@@ -267,10 +320,10 @@ class _BillFormScreenState extends State<BillFormScreen> {
   }
 
   String? _validateForSend() {
-    if (_party == null) return 'Select the customer';
+    if (_party == null) return 'Select the customer'.tr;
     final valid = _items.where((i) => i.hasProduct && parseNum(i.qty.text) > 0);
-    if (valid.isEmpty) return 'Add at least one item with a product and quantity';
-    if (_items.any((i) => i.hasProduct && parseNum(i.qty.text) <= 0)) return 'Enter the quantity for every item';
+    if (valid.isEmpty) return 'Add at least one item with a product and quantity'.tr;
+    if (_items.any((i) => i.hasProduct && parseNum(i.qty.text) <= 0)) return 'Enter the quantity for every item'.tr;
     final t = _totals(context.read<SettingsService>().companyStateCode);
     if (t.error != null) return t.error;
     return null;
@@ -280,7 +333,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
     await context.read<DraftsService>().save(_clientRef, _payload());
     _dirty = false;
     if (!mounted) return;
-    showSnack(context, 'Saved on this phone as a draft');
+    showSnack(context, 'Saved on this phone as a draft'.tr);
     if (close) Navigator.pop(context);
   }
 
@@ -298,12 +351,12 @@ class _BillFormScreenState extends State<BillFormScreen> {
       final r = await drafts.send(bills, drafts.find(_clientRef)!);
       _dirty = false;
       if (!mounted) return;
-      showSnack(context, r.duplicate ? 'Already on the website: ${r.bill.billNo}' : 'Sent to website: ${r.bill.billNo}');
+      showSnack(context, (r.duplicate ? 'Already on the website: {no}'.tr : 'Sent to website: {no}'.tr).trf({'no': r.bill.billNo}));
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => BillDetailScreen(billId: r.bill.id)));
     } catch (e) {
       _dirty = false;
       if (mounted) {
-        showSnack(context, '${errorText(e)}\nThe bill is kept as a draft — send it again later.', error: true);
+        showSnack(context, '${errorText(e)}\n${'The bill is kept as a draft — send it again later.'.tr}', error: true);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -321,7 +374,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
       await bills.update(widget.bill!.id, payload);
       _dirty = false;
       if (mounted) {
-        showSnack(context, 'Bill updated');
+        showSnack(context, 'Bill updated'.tr);
         Navigator.pop(context, true);
       }
     } catch (e) {
@@ -345,15 +398,15 @@ class _BillFormScreenState extends State<BillFormScreen> {
         icon: const Center(
           child: IconTile(Icons.edit_note, color: AppColors.forest, background: AppColors.sandLight, size: 52),
         ),
-        title: const Text('Unsaved changes'),
+        title: Text('Unsaved changes'.tr),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               _isEdit
-                  ? 'Save your changes to ${widget.bill!.billNo} before leaving?'
-                  : 'Keep this bill as a draft on the phone, or discard it?',
+                  ? 'Save your changes to {no} before leaving?'.trf({'no': widget.bill!.billNo})
+                  : 'Keep this bill as a draft on the phone, or discard it?'.tr,
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.muted, height: 1.4),
             ),
@@ -361,16 +414,16 @@ class _BillFormScreenState extends State<BillFormScreen> {
             FilledButton.icon(
               onPressed: () => Navigator.pop(c, 'save'),
               icon: Icon(_isEdit ? Icons.save_outlined : Icons.save_as_outlined),
-              label: Text(_isEdit ? 'Update bill' : 'Save draft'),
+              label: Text(_isEdit ? 'Update bill'.tr : 'Save draft'.tr),
             ),
             const SizedBox(height: 8),
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: AppColors.rose),
               onPressed: () => Navigator.pop(c, 'discard'),
-              child: const Text('Discard'),
+              child: Text('Discard'.tr),
             ),
             const SizedBox(height: 4),
-            TextButton(onPressed: () => Navigator.pop(c, 'stay'), child: const Text('Stay')),
+            TextButton(onPressed: () => Navigator.pop(c, 'stay'), child: Text('Stay'.tr)),
           ],
         ),
       ),
@@ -414,23 +467,23 @@ class _BillFormScreenState extends State<BillFormScreen> {
       child: Scaffold(
         appBar: AppBar(
           leading: IconButton(
-            tooltip: 'Back',
+            tooltip: 'Back'.tr,
             icon: const Icon(Icons.arrow_back),
             onPressed: () => Navigator.maybePop(context),
           ),
-          title: Text(_isEdit ? 'Edit ${widget.bill!.billNo}' : (widget.draft != null ? 'Draft bill' : 'New bill')),
+          title: Text(_isEdit ? 'Edit {no}'.trf({'no': widget.bill!.billNo}) : (widget.draft != null ? 'Draft bill'.tr : 'New bill'.tr)),
           actions: [
             if (!_isEdit && widget.draft != null)
               IconButton(
-                tooltip: 'Delete draft',
+                tooltip: 'Delete draft'.tr,
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () async {
                   final drafts = context.read<DraftsService>();
                   if (await confirm(
                     context,
-                    'Delete draft?',
-                    'This draft is only on this phone and will be removed.',
-                    ok: 'Delete',
+                    'Delete draft?'.tr,
+                    'This draft is only on this phone and will be removed.'.tr,
+                    ok: 'Delete'.tr,
                     destructive: true,
                   )) {
                     await drafts.remove(_clientRef);
@@ -447,21 +500,21 @@ class _BillFormScreenState extends State<BillFormScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
-              const SectionTitle('Customer'),
+              SectionTitle('Customer'.tr),
               _partyCard(),
-              const SectionTitle('Bill'),
+              SectionTitle('Bill'.tr),
               Row(
                 children: [
-                  Expanded(child: _dateField('Bill date', _date, (d) => setState(() => _date = d ?? _date))),
+                  Expanded(child: _dateField('Bill date'.tr, _date, (d) => setState(() => _date = d ?? _date))),
                   const SizedBox(width: 10),
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       initialValue: _payment,
-                      decoration: const InputDecoration(labelText: 'Payment'),
-                      items: const [
-                        DropdownMenuItem(value: 'unpaid', child: Text('Unpaid')),
-                        DropdownMenuItem(value: 'partial', child: Text('Part paid')),
-                        DropdownMenuItem(value: 'paid', child: Text('Paid')),
+                      decoration: InputDecoration(labelText: 'Payment'.tr),
+                      items: [
+                        DropdownMenuItem(value: 'unpaid', child: Text('Unpaid'.tr)),
+                        DropdownMenuItem(value: 'partial', child: Text('Part paid'.tr)),
+                        DropdownMenuItem(value: 'paid', child: Text('Paid'.tr)),
                       ],
                       onChanged: (v) => setState(() => _payment = v ?? 'unpaid'),
                     ),
@@ -469,40 +522,40 @@ class _BillFormScreenState extends State<BillFormScreen> {
                 ],
               ),
               SectionTitle(
-                'Items',
+                'Items'.tr,
                 trailing: TextButton.icon(
                   onPressed: () => setState(() => _items.add(_ItemRow())),
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add item'),
+                  label: Text('Add item'.tr),
                 ),
               ),
               for (var i = 0; i < _items.length; i++) _itemCard(i),
-              const SectionTitle('Charges'),
+              SectionTitle('Charges'.tr),
               Row(
                 children: [
-                  Expanded(child: _numField(_discount, 'Discount (₹)')),
+                  Expanded(child: _numField(_discount, 'Discount (₹)'.tr)),
                   const SizedBox(width: 10),
-                  Expanded(child: _numField(_freight, 'Freight (₹)')),
+                  Expanded(child: _numField(_freight, 'Freight (₹)'.tr)),
                 ],
               ),
               _transportSection(),
-              const SectionTitle('Notes'),
+              SectionTitle('Notes'.tr),
               TextFormField(
                 controller: _notes,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Notes (optional)'),
+                decoration: InputDecoration(labelText: 'Notes (optional)'.tr),
               ),
-              if (_isEdit || widget.draft != null || _status == 'draft') ...[
+              if (!_wasFinal && (_isEdit || widget.draft != null || _status == 'draft')) ...[
                 const SizedBox(height: 10),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Mark as draft on the website'),
-                  subtitle: const Text('Draft bills cannot get an e-way bill'),
+                  title: Text('Mark as draft on the website'.tr),
+                  subtitle: Text('Draft bills cannot get an e-way bill'.tr),
                   value: _status == 'draft',
                   onChanged: (v) => setState(() => _status = v ? 'draft' : 'final'),
                 ),
               ],
-              const SectionTitle('Total'),
+              SectionTitle('Total'.tr),
               _totalsCard(totals),
             ],
           ),
@@ -523,7 +576,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
           ? FilledButton.icon(
               onPressed: _saving ? null : _update,
               icon: const Icon(Icons.save_outlined),
-              label: const Text('Update bill'),
+              label: Text('Update bill'.tr),
             )
           : Row(
               children: [
@@ -532,7 +585,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                   child: OutlinedButton.icon(
                     onPressed: _saving ? null : () => _saveDraft(),
                     icon: const Icon(Icons.save_outlined),
-                    label: const Text('Save draft'),
+                    label: Text('Save draft'.tr),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -548,7 +601,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(Icons.cloud_upload_outlined),
-                    label: const Text('Send to Website'),
+                    label: Text('Send to Website'.tr),
                   ),
                 ),
               ],
@@ -561,17 +614,17 @@ class _BillFormScreenState extends State<BillFormScreen> {
     if (p == null) {
       return Panel(
         onTap: _choosePartyFor,
-        child: const Row(
+        child: Row(
           children: [
-            IconTile(Icons.person_add_alt_1_outlined, size: 42),
-            SizedBox(width: 12),
+            const IconTile(Icons.person_add_alt_1_outlined, size: 42),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Select customer / ગ્રાહક પસંદ કરો',
-                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.sage),
+                'Select customer / ગ્રાહક પસંદ કરો'.tr,
+                style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.sage),
               ),
             ),
-            Icon(Icons.chevron_right),
+            const Icon(Icons.chevron_right),
           ],
         ),
       );
@@ -602,9 +655,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
               ],
             ),
           ),
-          const Text(
-            'Change',
-            style: TextStyle(color: AppColors.sage, fontWeight: FontWeight.w600),
+          Text(
+            'Change'.tr,
+            style: const TextStyle(color: AppColors.sage, fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -631,34 +684,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.field),
-                    onTap: () => _chooseProduct(row),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                      decoration: BoxDecoration(
-                        color: row.hasProduct ? AppColors.cloud : AppColors.mist,
-                        borderRadius: BorderRadius.circular(AppRadius.field),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: row.hasProduct
-                                ? BilingualOptionText(row.label)
-                                : const Text(
-                                    'Select product / ઉત્પાદન',
-                                    style: TextStyle(color: AppColors.sage, fontWeight: FontWeight.w600),
-                                  ),
-                          ),
-                          const Icon(Icons.arrow_drop_down, color: AppColors.sage),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                Expanded(child: _productField(row)),
                 IconButton(
-                  tooltip: 'Remove item',
+                  tooltip: 'Remove item'.tr,
                   icon: const Icon(Icons.close, color: AppColors.muted),
                   onPressed: _items.length == 1
                       ? null
@@ -674,9 +702,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
               padding: const EdgeInsets.only(right: 6),
               child: Row(
                 children: [
-                  Expanded(child: _numField(row.qty, 'Qty (${row.unit})')),
+                  Expanded(child: _numField(row.qty, 'Qty ({unit})'.trf({'unit': row.unit}))),
                   const SizedBox(width: 10),
-                  Expanded(child: _numField(row.rate, 'Rate ₹')),
+                  Expanded(child: _numField(row.rate, 'Rate ₹'.tr)),
                 ],
               ),
             ),
@@ -701,7 +729,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                   }),
                 ),
                 const Spacer(),
-                const Text('Amount  ', style: TextStyle(color: AppColors.muted)),
+                Text('${'Amount'.tr}  ', style: const TextStyle(color: AppColors.muted)),
                 Text(
                   Fmt.money(amount),
                   style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink),
@@ -715,6 +743,65 @@ class _BillFormScreenState extends State<BillFormScreen> {
     );
   }
 
+  /// Item name: type freely (English or Gujarati); matching products are suggested, and the list
+  /// button opens the full product picker (with "New product").
+  Widget _productField(_ItemRow row) => RawAutocomplete<Product>(
+        textEditingController: row.name,
+        focusNode: row.nameFocus,
+        displayStringForOption: (p) => p.label,
+        optionsBuilder: (v) {
+          final q = v.text.trim();
+          if (q.isEmpty || q == row.label && row.productId != null) return const Iterable<Product>.empty();
+          return _products.where((p) => matchesQuery(q, [p.name, p.nameGu, p.category])).take(8);
+        },
+        onSelected: (p) {
+          setState(() => row.applyProduct(p));
+          _touch();
+        },
+        fieldViewBuilder: (context, controller, focus, onSubmit) => TextFormField(
+          key: const Key('item-name'),
+          controller: controller,
+          focusNode: focus,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(
+            hintText: 'Type or select product'.tr,
+            isDense: true,
+            suffixIcon: IconButton(
+              tooltip: 'Select product'.tr,
+              icon: const Icon(Icons.list_alt_outlined, color: AppColors.sage),
+              onPressed: () => _chooseProduct(row),
+            ),
+          ),
+          onChanged: (t) {
+            setState(() => row.applyTyped(t, _products));
+            _touch();
+          },
+        ),
+        optionsViewBuilder: (context, onSelected, options) => Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 6,
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280, maxWidth: 360),
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                shrinkWrap: true,
+                children: [
+                  for (final p in options)
+                    ListTile(
+                      dense: true,
+                      title: BilingualOptionText(p.label),
+                      subtitle: Text([if (p.hsn.isNotEmpty) 'HSN ${p.hsn}', 'GST ${Fmt.rate(p.gstRate)}%', p.unit].join(' · ')),
+                      onTap: () => onSelected(p),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _transportSection() => Theme(
     data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
     child: Padding(
@@ -724,9 +811,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
         child: ExpansionTile(
           initiallyExpanded: _vehicle.text.isNotEmpty || _transporter.text.isNotEmpty || _shipTo.text.isNotEmpty,
           leading: const Icon(Icons.local_shipping_outlined, color: AppColors.sage),
-          title: const Text('Transport & e-way details', style: TextStyle(fontWeight: FontWeight.w600)),
+          title: Text('Transport & e-way details'.tr, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(
-            _vehicle.text.isEmpty ? 'Vehicle, transporter, LR, ship-to' : _vehicle.text.toUpperCase(),
+            _vehicle.text.isEmpty ? 'Vehicle, transporter, LR, ship-to'.tr : _vehicle.text.toUpperCase(),
             style: const TextStyle(fontSize: 12, color: AppColors.muted),
           ),
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
@@ -738,12 +825,12 @@ class _BillFormScreenState extends State<BillFormScreen> {
                 FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
                 TextInputFormatter.withFunction((o, n) => n.copyWith(text: n.text.toUpperCase())),
               ],
-              decoration: const InputDecoration(labelText: 'Vehicle no.', hintText: 'GJ09AB1234'),
+              decoration: InputDecoration(labelText: 'Vehicle no.'.tr, hintText: 'GJ09AB1234'),
             ),
             const SizedBox(height: 10),
             TextFormField(
               controller: _transporter,
-              decoration: const InputDecoration(labelText: 'Transporter name'),
+              decoration: InputDecoration(labelText: 'Transporter name'.tr),
             ),
             const SizedBox(height: 10),
             Row(
@@ -752,14 +839,14 @@ class _BillFormScreenState extends State<BillFormScreen> {
                   child: TextFormField(
                     controller: _transporterId,
                     textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(labelText: 'Transporter ID (GSTIN)'),
+                    decoration: InputDecoration(labelText: 'Transporter ID (GSTIN)'.tr),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     initialValue: transportModes.containsKey(_mode) ? _mode : '1',
-                    decoration: const InputDecoration(labelText: 'Mode'),
+                    decoration: InputDecoration(labelText: 'Mode'.tr),
                     items: [for (final e in transportModes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                     onChanged: (v) => setState(() => _mode = v ?? '1'),
                   ),
@@ -769,28 +856,28 @@ class _BillFormScreenState extends State<BillFormScreen> {
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(child: _numField(_distance, 'Distance (km)', decimals: false, helper: '0 = auto by PIN')),
+                Expanded(child: _numField(_distance, 'Distance (km)'.tr, decimals: false, helper: '0 = auto by PIN'.tr)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextFormField(
                     controller: _lrNo,
-                    decoration: const InputDecoration(labelText: 'LR no.'),
+                    decoration: InputDecoration(labelText: 'LR no.'.tr),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            _dateField('LR date', _lrDate, (d) => setState(() => _lrDate = d), optional: true),
+            _dateField('LR date'.tr, _lrDate, (d) => setState(() => _lrDate = d), optional: true),
             const SizedBox(height: 16),
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
-              child: Text('Ship to (leave empty if same as customer)', style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+              child: Text('Ship to (leave empty if same as customer)'.tr, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
             ),
             const SizedBox(height: 8),
             TextFormField(
               controller: _shipTo,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Ship-to address'),
+              decoration: InputDecoration(labelText: 'Ship-to address'.tr),
             ),
             const SizedBox(height: 10),
             Row(
@@ -800,7 +887,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                     controller: _shipPin,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                    decoration: const InputDecoration(labelText: 'Ship-to PIN'),
+                    decoration: InputDecoration(labelText: 'Ship-to PIN'.tr),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -808,9 +895,9 @@ class _BillFormScreenState extends State<BillFormScreen> {
                   child: DropdownButtonFormField<String>(
                     initialValue: _shipState,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Ship-to state'),
+                    decoration: InputDecoration(labelText: 'Ship-to state'.tr),
                     items: [
-                      const DropdownMenuItem(value: '', child: Text('Same as customer')),
+                      DropdownMenuItem(value: '', child: Text('Same as customer'.tr)),
                       for (final e in gstStates.entries)
                         DropdownMenuItem(
                           value: e.key,
@@ -843,17 +930,17 @@ class _BillFormScreenState extends State<BillFormScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InfoRow('Sub total', Fmt.money(t.subtotal)),
-          if (t.discount > 0) InfoRow('Discount', '− ${Fmt.money(t.discount)}'),
-          if (t.freight > 0) InfoRow('Freight', Fmt.money(t.freight)),
+          InfoRow('Sub total'.tr, Fmt.money(t.subtotal)),
+          if (t.discount > 0) InfoRow('Discount'.tr, '− ${Fmt.money(t.discount)}'),
+          if (t.freight > 0) InfoRow('Freight'.tr, Fmt.money(t.freight)),
           const Divider(height: 18),
-          InfoRow(t.tax > 0 ? 'Taxable value' : 'Net value', Fmt.money(t.taxableValue), strong: true),
+          InfoRow(t.tax > 0 ? 'Taxable value'.tr : 'Net value'.tr, Fmt.money(t.taxableValue), strong: true),
           const SizedBox(height: 12),
           Row(
             children: [
-              const Text('GST amounts', style: TextStyle(fontWeight: FontWeight.w700)),
+              Text('GST amounts'.tr, style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(width: 8),
-              if (_taxManual) const Pill('Manual', icon: Icons.edit_outlined),
+              if (_taxManual) Pill('Manual'.tr, icon: Icons.edit_outlined),
               const Spacer(),
               if (_taxManual)
                 TextButton.icon(
@@ -861,7 +948,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
                   style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                   onPressed: _resetTax,
                   icon: const Icon(Icons.autorenew, size: 18),
-                  label: const Text('Auto'),
+                  label: Text('Auto'.tr),
                 ),
             ],
           ),
@@ -882,7 +969,7 @@ class _BillFormScreenState extends State<BillFormScreen> {
             key: const ValueKey('tax-effective'),
             style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
           ),
-          if (t.roundOff != 0) ...[const SizedBox(height: 6), InfoRow('Round off', Fmt.signed(t.roundOff))],
+          if (t.roundOff != 0) ...[const SizedBox(height: 6), InfoRow('Round off'.tr, Fmt.signed(t.roundOff))],
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -907,15 +994,15 @@ class _BillFormScreenState extends State<BillFormScreen> {
           if (pos.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(
-              'Place of supply: ${stateLabel(pos)} · ${t.isIgst ? 'IGST (inter-state)' : 'CGST + SGST'}',
+              'Place of supply: {state} · {kind}'.trf({'state': stateLabel(pos), 'kind': t.isIgst ? 'IGST (inter-state)'.tr : 'CGST + SGST'}),
               style: const TextStyle(color: AppColors.muted, fontSize: 12),
             ),
           ],
           const SizedBox(height: 4),
           Text(
             _taxManual
-                ? 'GST typed by hand — the website keeps these amounts and recalculates the total.'
-                : 'Preview — the website calculates the final amounts.',
+                ? 'GST typed by hand — the website keeps these amounts and recalculates the total.'.tr
+                : 'Preview — the website calculates the final amounts.'.tr,
             style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
           ),
         ],

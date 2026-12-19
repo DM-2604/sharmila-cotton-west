@@ -36,11 +36,11 @@ function AuthShell({ title, sub, children }) {
   );
 }
 
-function PasswordInput({ value, onChange, autoComplete, id }) {
+export function PasswordInput({ value, onChange, autoComplete, id, required = true }) {
   const [show, setShow] = useState(false);
   return (
     <div className="pw">
-      <input id={id} type={show ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} required />
+      <input id={id} type={show ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} required={required} />
       <button type="button" onClick={() => setShow(s => !s)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}><Icon name="eye" size={18} /></button>
     </div>
   );
@@ -89,7 +89,7 @@ export function Setup() {
   const set = k => e => setF({ ...f, [k]: e.target.value });
   async function submit(e) {
     e.preventDefault(); setErr('');
-    if (f.password.length < 8) return setErr('Password must be at least 8 characters.');
+    if (!f.password) return setErr('Enter a password.');
     if (f.password !== f.confirm) return setErr('Passwords do not match.');
     setBusy(true);
     try {
@@ -102,7 +102,7 @@ export function Setup() {
       <form onSubmit={submit}>
         <label className="field"><span>Your name</span><input value={f.name} onChange={set('name')} required autoComplete="name" /></label>
         <label className="field"><span>Username</span><input value={f.username} onChange={set('username')} required autoCapitalize="none" autoComplete="username" /></label>
-        <div className="field"><label className="label" htmlFor="setup-pw">Password (min. 8 characters)</label><PasswordInput id="setup-pw" value={f.password} onChange={set('password')} autoComplete="new-password" /></div>
+        <div className="field"><label className="label" htmlFor="setup-pw">Password</label><PasswordInput id="setup-pw" value={f.password} onChange={set('password')} autoComplete="new-password" /></div>
         <div className="field"><label className="label" htmlFor="setup-pw2">Confirm password</label><PasswordInput id="setup-pw2" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" /></div>
         {err && <div className="alert alert-error" role="alert">{err}</div>}
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Creating…' : 'Create admin account'}</button>

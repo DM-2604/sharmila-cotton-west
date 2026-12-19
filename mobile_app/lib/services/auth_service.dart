@@ -64,8 +64,17 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> changePassword(String oldPassword, String newPassword) =>
-      api.post('/api/auth/change-password', {'old_password': oldPassword, 'new_password': newPassword});
+  /// Change own login ID and/or password (blank new password = keep it). Any non-empty password is accepted.
+  Future<void> changeLogin({required String oldPassword, String? newUsername, String newPassword = ''}) async {
+    final res = await api.post('/api/auth/change-password',
+        {'old_password': oldPassword, 'new_username': ?newUsername, 'new_password': newPassword});
+    final u = res is Map ? res['user'] : null;
+    if (u is Map) {
+      _user = User.fromJson(Map<String, dynamic>.from(u));
+      await prefs.setString(_kUser, jsonEncode(_user!.toJson()));
+      notifyListeners();
+    }
+  }
 
   Future<void> logout() async {
     if (api.token == null && _user == null) return;

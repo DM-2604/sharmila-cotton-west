@@ -8,7 +8,7 @@ import ImageField from '../../components/ImageField.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
-import { Empty, PageHead } from './ui.jsx';
+import { Empty, PageHead, Loading } from './ui.jsx';
 import Select from '../../components/Select.jsx';
 
 const EMPTY = { type: 'memory', title: '', caption: '', album: '', image_url: '', product_id: '', taken_on: '', sort_order: 0 };
@@ -72,7 +72,7 @@ export default function GalleryAdmin() {
         {!type && list.length > 0 && <span className="muted" style={{ fontSize: '.84rem', marginLeft: 'auto', paddingRight: 8 }}>{counts.product} product · {counts.memory} memories</span>}
       </div>
       {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error.message}</div>}
-      {loading && !list.length ? <div className="spinner" /> : !list.length ? (
+      {loading && !list.length ? <Loading inline /> : !list.length ? (
         <div className="card"><Empty icon="image" title="No photos yet" action={<button className="btn btn-primary btn-sm" onClick={() => setEdit({ type: type || 'memory' })}><Icon name="plus" size={16} /> Add photo</button>}>
           Add product photos for the Gallery page and memories for the Memories page.</Empty></div>
       ) : (

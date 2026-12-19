@@ -7,24 +7,46 @@ const API = base => base || 'https://api.cloudflare.com/client/v4';
 export function d1Http({ accountId, databaseId, token, apiBase }) {
   const url = `${API(apiBase)}/accounts/${accountId}/d1/database/${databaseId}/query`;
   const norm = v => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v);
-  async function exec(sql, params) {
+  async function post(payload) {
     const res = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sql, params: params.map(norm) }),
+      body: JSON.stringify(payload),
     });
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.success) {
-      const msg = (j.errors || []).map(e => e.message).join('; ') || `D1 HTTP ${res.status}`;
-      throw new Error(msg);
+      const err = new Error((j.errors || []).map(e => e.message).join('; ') || `D1 HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
     }
-    const r = (j.result || [])[0] || {};
-    return { results: r.results || [], meta: r.meta || {} };
+    return (j.result || []).map(r => ({ results: r.results || [], meta: r.meta || {}, success: true }));
+  }
+  async function exec(sql, params) {
+    return (await post({ sql, params: params.map(norm) }))[0] || { results: [], meta: {}, success: true };
+  }
+  // A batch goes out as ONE request ({ batch: [...] }), like the Worker binding's db.batch(): one round trip,
+  // statements run in order. If the API ever rejects the batch form itself (nothing was run), fall back to one by one.
+  let batchForm = true;
+  async function batch(stmts) {
+    if (!stmts.length) return [];
+    if (batchForm) {
+      try {
+        const out = await post({ batch: stmts.map(s => ({ sql: s.sql, params: s.params.map(norm) })) });
+        if (out.length !== stmts.length) throw new Error(`D1 batch returned ${out.length} results for ${stmts.length} statements`);
+        return out;
+      } catch (e) {
+        if (!(e.status === 400 && /batch|sql|required|schema|invalid request/i.test(e.message) && !/constraint|UNIQUE|no such|syntax/i.test(e.message))) throw e;
+        batchForm = false;                          // the request was refused as a whole: safe to retry one by one
+      }
+    }
+    const out = [];
+    for (const s of stmts) out.push(await exec(s.sql, s.params));
+    return out;
   }
   class Stmt {
     constructor(sql, params = []) { this.sql = sql; this.params = params; }
     bind(...p) { return new Stmt(this.sql, p); }
-    async all() { const r = await exec(this.sql, this.params); return { ...r, success: true }; }
+    async all() { return exec(this.sql, this.params); }
     async run() { return this.all(); }
     async first(col) {
       const { results } = await this.all();
@@ -34,8 +56,7 @@ export function d1Http({ accountId, databaseId, token, apiBase }) {
   }
   return {
     prepare: sql => new Stmt(sql),
-    // The REST API has no transactional batch with parameters: run in order (not atomic).
-    async batch(stmts) { const out = []; for (const s of stmts) out.push(await s.all()); return out; },
+    batch,
   };
 }
 
@@ -55,8 +76,9 @@ export function kvHttp({ accountId, namespaceId, token, apiBase }) {
       if (res.status === 404) return { value: null, metadata: null };
       if (!res.ok) throw new Error(`Image storage error (KV ${res.status})`);
       const value = await res.arrayBuffer();
-      const m = await fetch(`${base}/metadata/${encodeURIComponent(key)}`, { headers: auth }).then(r => r.json()).catch(() => ({}));
-      return { value, metadata: m.result || null };
+      // Content type from the key's extension (keys are always "...-<id>.jpg|png|webp|gif|avif"): saves a second request.
+      const ext = (key.match(/\.(\w+)$/) || [])[1] || 'jpg';
+      return { value, metadata: { contentType: `image/${ext === 'jpg' ? 'jpeg' : ext}` } };
     },
   };
 }

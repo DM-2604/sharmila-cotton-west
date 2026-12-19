@@ -13,6 +13,8 @@ import '../../widgets/common.dart';
 import 'bill_detail_screen.dart';
 import 'bill_filter_sheet.dart';
 import 'bill_form_screen.dart';
+import '../../core/i18n.dart';
+import '../../widgets/brand.dart';
 
 class BillsScreen extends StatefulWidget {
   const BillsScreen({super.key});
@@ -115,7 +117,7 @@ class _BillsScreenState extends State<BillsScreen> {
     await runBusy(context, () async {
       final file = await bills.export(_filter, withItems: items);
       final name = file.filename ?? 'scw-bills-${Fmt.isoDate(DateTime.now())}${items ? '-items' : ''}.csv';
-      await ShareService.saveAndShare(name, file.bytes, mime: 'text/csv', text: 'SCW bills export');
+      await ShareService.saveAndShare(name, file.bytes, mime: 'text/csv', text: 'SCW bills export'.tr);
     });
   }
 
@@ -134,7 +136,7 @@ class _BillsScreenState extends State<BillsScreen> {
     final bills = context.read<BillsService>();
     final r = await runBusy(context, () => drafts.send(bills, d));
     if (r != null && mounted) {
-      showSnack(context, r.duplicate ? 'Already on the website: ${r.bill.billNo}' : 'Sent to website: ${r.bill.billNo}');
+      showSnack(context, (r.duplicate ? 'Already on the website: {no}'.tr : 'Sent to website: {no}'.tr).trf({'no': r.bill.billNo}));
       _open(r.bill);
     }
   }
@@ -145,22 +147,22 @@ class _BillsScreenState extends State<BillsScreen> {
     final active = _filter.activeCount;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bills'),
+        title: Text('Bills'.tr),
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.file_download_outlined),
-            tooltip: 'Export CSV',
+            tooltip: 'Export CSV'.tr,
             onSelected: (v) => _export(items: v == 'items'),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'bills', child: Text('Export CSV (one row per bill)')),
-              PopupMenuItem(value: 'items', child: Text('Export CSV with items')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'bills', child: Text('Export CSV (one row per bill)'.tr)),
+              PopupMenuItem(value: 'items', child: Text('Export CSV with items'.tr)),
             ],
           ),
         ],
         bottom: SearchBarBottom(
           field: SearchField(
             controller: _search,
-            hint: 'Bill no, customer / ગ્રાહક, vehicle, EWB',
+            hint: 'Bill no, customer / ગ્રાહક, vehicle, EWB'.tr,
             onChanged: (v) {
               setState(() {});
               _onSearch(v);
@@ -176,7 +178,7 @@ class _BillsScreenState extends State<BillsScreen> {
             label: Text('$active'),
             backgroundColor: AppColors.forest,
             child: IconButton.filled(
-              tooltip: 'Filters',
+              tooltip: 'Filters'.tr,
               style: IconButton.styleFrom(
                 backgroundColor: AppColors.sage,
                 foregroundColor: Colors.white,
@@ -193,7 +195,7 @@ class _BillsScreenState extends State<BillsScreen> {
         heroTag: 'bills-new',
         onPressed: () => _newBill(),
         icon: const Icon(Icons.add),
-        label: const Text('New Bill'),
+        label: Text('New Bill'.tr),
       ),
       body: Column(
         children: [
@@ -236,11 +238,11 @@ class _BillsScreenState extends State<BillsScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  cell('Bills', '${_summary.bills}', flex: 2),
+                  cell('Bills'.tr, '${_summary.bills}', flex: 2),
                   const SizedBox(width: 8),
-                  cell('Taxable', Fmt.moneyShort(_summary.taxable), flex: 5),
+                  cell('Taxable'.tr, Fmt.moneyShort(_summary.taxable), flex: 5),
                   const SizedBox(width: 8),
-                  cell('Tax', Fmt.moneyShort(_summary.tax), flex: 4),
+                  cell('Tax'.tr, Fmt.moneyShort(_summary.tax), flex: 4),
                 ],
               ),
             ),
@@ -251,7 +253,7 @@ class _BillsScreenState extends State<BillsScreen> {
             child: Panel(
               gradient: AppColors.gradient,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(children: [cell('Total', Fmt.moneyShort(_summary.total), strong: true)]),
+              child: Row(children: [cell('Total'.tr, Fmt.moneyShort(_summary.total), strong: true)]),
             ),
           ),
         ],
@@ -265,32 +267,32 @@ class _BillsScreenState extends State<BillsScreen> {
     final children = <Widget>[
       if (drafts.isNotEmpty) ...[
         SectionTitle(
-          'Drafts (not yet sent)',
+          'Drafts (not yet sent)'.tr,
           trailing: Text('${drafts.length}', style: const TextStyle(color: AppColors.muted)),
         ),
         for (final d in drafts) _draftTile(d),
-        const SectionTitle('On the website'),
+        SectionTitle('On the website'.tr),
       ],
       if (_bills.isEmpty && !_loading)
-        const Padding(
-          padding: EdgeInsets.only(top: 40),
+        Padding(
+          padding: const EdgeInsets.only(top: 40),
           child: EmptyState(
             icon: Icons.receipt_long_outlined,
-            title: 'No bills found',
-            message: 'Try a different search or clear the filters.',
+            title: 'No bills found'.tr,
+            message: 'Try a different search or clear the filters.'.tr,
           ),
         ),
       for (final b in _bills) _billTile(b),
       if (_loading && _bills.isNotEmpty)
         const Padding(
           padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(child: BrandLoader(size: 44)),
         ),
       if (!_loading && _page >= _pages && _bills.isNotEmpty)
-        const Padding(
-          padding: EdgeInsets.all(16),
+        Padding(
+          padding: const EdgeInsets.all(16),
           child: Center(
-            child: Text('· end of list ·', style: TextStyle(color: AppColors.muted)),
+            child: Text('· end of list ·'.tr, style: const TextStyle(color: AppColors.muted)),
           ),
         ),
       const SizedBox(height: 80),
@@ -319,7 +321,7 @@ class _BillsScreenState extends State<BillsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    d.partyName.isEmpty ? '(no customer)' : d.partyName,
+                    d.partyName.isEmpty ? '(no customer)'.tr : d.partyName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -334,7 +336,7 @@ class _BillsScreenState extends State<BillsScreen> {
             TextButton.icon(
               onPressed: () => _sendDraft(d),
               icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-              label: const Text('Send'),
+              label: Text('Send'.tr),
             ),
           ],
         ),
@@ -406,8 +408,8 @@ class _BillsScreenState extends State<BillsScreen> {
                       if (b.status != 'final') StatusBadge.status(b.status),
                       if (!b.isCancelled) StatusBadge.payment(b.paymentStatus),
                       ?eway,
-                      if (b.taxManual) const StatusBadge('Manual tax', AppColors.sand),
-                      if (b.source == 'app') const StatusBadge('App', AppColors.forest, icon: Icons.phone_android),
+                      if (b.taxManual) StatusBadge('Manual tax'.tr, AppColors.sand),
+                      if (b.source == 'app') StatusBadge('App'.tr, AppColors.forest, icon: Icons.phone_android),
                     ],
                   ),
                 ],

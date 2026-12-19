@@ -5,6 +5,7 @@ import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../widgets/pickers.dart';
+import '../../core/i18n.dart';
 
 /// Bottom sheet with every bill filter the API supports. Returns the new filter or null.
 Future<BillFilter?> showBillFilterSheet(BuildContext context, BillFilter current) => showModalBottomSheet<BillFilter>(
@@ -88,7 +89,7 @@ class _FilterSheetState extends State<_FilterSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final range = f.from == null ? 'Any date' : '${Fmt.dateOf(f.from!)} → ${f.to == null ? '' : Fmt.dateOf(f.to!)}';
+    final range = f.from == null ? 'Any date'.tr : '${Fmt.dateOf(f.from!)} → ${f.to == null ? '' : Fmt.dateOf(f.to!)}';
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: DraggableScrollableSheet(
@@ -101,10 +102,10 @@ class _FilterSheetState extends State<_FilterSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  Expanded(child: Text('Filter bills', style: Theme.of(context).textTheme.titleLarge)),
+                  Expanded(child: Text('Filter bills'.tr, style: Theme.of(context).textTheme.titleLarge)),
                   TextButton(
                     onPressed: () => Navigator.pop(context, BillFilter(q: f.q)),
-                    child: const Text('Clear all'),
+                    child: Text('Clear all'.tr),
                   ),
                 ],
               ),
@@ -115,21 +116,21 @@ class _FilterSheetState extends State<_FilterSheet> {
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8, bottom: 6),
-                    child: Text('Date', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 6),
+                    child: Text('Date'.tr, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
                   ),
                   OutlinedButton.icon(onPressed: _pickRange, icon: const Icon(Icons.date_range), label: Text(range)),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
                     children: [
-                      ActionChip(label: const Text('Today'), onPressed: () => _preset('today')),
-                      ActionChip(label: const Text('This month'), onPressed: () => _preset('month')),
-                      ActionChip(label: const Text('This FY'), onPressed: () => _preset('fy')),
+                      ActionChip(label: Text('Today'.tr), onPressed: () => _preset('today')),
+                      ActionChip(label: Text('This month'.tr), onPressed: () => _preset('month')),
+                      ActionChip(label: Text('This FY'.tr), onPressed: () => _preset('fy')),
                       if (f.from != null)
                         ActionChip(
-                          label: const Text('Any date'),
+                          label: Text('Any date'.tr),
                           onPressed: () => setState(() {
                             f.from = null;
                             f.to = null;
@@ -137,9 +138,9 @@ class _FilterSheetState extends State<_FilterSheet> {
                         ),
                     ],
                   ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 14, bottom: 6),
-                    child: Text('Customer', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14, bottom: 6),
+                    child: Text('Customer'.tr, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
                   ),
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -150,7 +151,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                     tileColor: Colors.white,
                     leading: const Icon(Icons.person_search_outlined, color: AppColors.sage),
                     title: f.party == null
-                        ? const Text('All customers')
+                        ? Text('All customers'.tr)
                         : BilingualOptionText(f.party!.label, muted: f.party!.city),
                     trailing: f.party == null
                         ? const Icon(Icons.chevron_right)
@@ -160,23 +161,23 @@ class _FilterSheetState extends State<_FilterSheet> {
                       if (p != null) setState(() => f.party = p);
                     },
                   ),
-                  _choices('Status', f.status, {
-                    null: 'Any',
-                    'final': 'Final',
-                    'draft': 'Draft',
-                    'cancelled': 'Cancelled',
+                  _choices('Status'.tr, f.status, {
+                    null: 'Any'.tr,
+                    'final': 'Final'.tr,
+                    'draft': 'Draft'.tr,
+                    'cancelled': 'Cancelled'.tr,
                   }, (v) => f.status = v),
-                  _choices('Payment', f.paymentStatus, {
-                    null: 'Any',
-                    'unpaid': 'Unpaid',
-                    'partial': 'Part paid',
-                    'paid': 'Paid',
+                  _choices('Payment'.tr, f.paymentStatus, {
+                    null: 'Any'.tr,
+                    'unpaid': 'Unpaid'.tr,
+                    'partial': 'Part paid'.tr,
+                    'paid': 'Paid'.tr,
                   }, (v) => f.paymentStatus = v),
-                  _choices('E-way bill', f.eway, {null: 'Any', 'yes': 'Generated', 'no': 'Not generated'}, (v) => f.eway = v),
-                  _choices('Made on', f.source, {null: 'Any', 'app': 'App', 'web': 'Website'}, (v) => f.source = v),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 14, bottom: 6),
-                    child: Text('Bill total (₹)', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  _choices('E-way bill'.tr, f.eway, {null: 'Any'.tr, 'yes': 'Generated'.tr, 'no': 'Not generated'.tr}, (v) => f.eway = v),
+                  _choices('Made on'.tr, f.source, {null: 'Any'.tr, 'app': 'App'.tr, 'web': 'Website'.tr}, (v) => f.source = v),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14, bottom: 6),
+                    child: Text('Bill total (₹)'.tr, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
                   ),
                   Row(
                     children: [
@@ -184,7 +185,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                         child: TextField(
                           controller: _min,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Min'),
+                          decoration: InputDecoration(labelText: 'Min'.tr),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -192,16 +193,16 @@ class _FilterSheetState extends State<_FilterSheet> {
                         child: TextField(
                           controller: _max,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Max'),
+                          decoration: InputDecoration(labelText: 'Max'.tr),
                         ),
                       ),
                     ],
                   ),
-                  _choices('Sort', f.sort, {
-                    'date_desc': 'Newest first',
-                    'date_asc': 'Oldest first',
-                    'total_desc': 'Highest total',
-                    'total_asc': 'Lowest total',
+                  _choices('Sort'.tr, f.sort, {
+                    'date_desc': 'Newest first'.tr,
+                    'date_asc': 'Oldest first'.tr,
+                    'total_desc': 'Highest total'.tr,
+                    'total_asc': 'Lowest total'.tr,
                   }, (v) => f.sort = v ?? 'date_desc'),
                 ],
               ),
@@ -218,7 +219,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                       f.max = _max.text.replaceAll(',', '').trim();
                       Navigator.pop(context, f);
                     },
-                    child: const Text('Apply filters'),
+                    child: Text('Apply filters'.tr),
                   ),
                 ),
               ),

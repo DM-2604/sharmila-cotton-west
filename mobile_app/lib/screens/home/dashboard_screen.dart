@@ -14,6 +14,7 @@ import '../../widgets/common.dart';
 import '../bills/bill_form_screen.dart';
 import '../parties/parties_screen.dart';
 import 'home_shell.dart';
+import '../../core/i18n.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -86,7 +87,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _newBill,
         icon: const Icon(Icons.add),
-        label: const Text('New Bill'),
+        label: Text('New Bill'.tr),
       ),
     );
   }
@@ -103,7 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  name.isEmpty ? greeting(now) : '${greeting(now)}, $name',
+                  name.isEmpty ? greeting(now).tr : '${greeting(now).tr}, $name',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppColors.ink),
@@ -140,7 +141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    '$drafts draft${drafts == 1 ? '' : 's'} on this phone not yet sent to the website',
+                    (drafts == 1 ? '1 draft on this phone not yet sent to the website'.tr : '{n} drafts on this phone not yet sent to the website'.tr).trf({'n': drafts}),
                     style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.forest),
                   ),
                 ),
@@ -153,9 +154,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           Expanded(
             child: _stat(
-              "Today's sales",
+              "Today's sales".tr,
               Fmt.moneyShort(d.todayTotal),
-              '${d.todayBills} bill${d.todayBills == 1 ? '' : 's'}',
+              (d.todayBills == 1 ? '1 bill'.tr : '{n} bills'.tr).trf({'n': d.todayBills}),
               highlight: true,
               onTap: () => shell?.go(1),
             ),
@@ -163,9 +164,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: _stat(
-              'This month',
+              'This month'.tr,
               Fmt.moneyShort(d.monthTotal),
-              growth == null ? '${d.monthBills} bills' : '${growth >= 0 ? '▲' : '▼'} ${growth.abs().toStringAsFixed(0)}% vs last',
+              growth == null ? '{n} bills'.trf({'n': d.monthBills}) : '${growth >= 0 ? '▲' : '▼'} ${growth.abs().toStringAsFixed(0)}% ${'vs last'.tr}',
               subColor: growth == null ? AppColors.muted : (growth >= 0 ? AppColors.sage : AppColors.rose),
             ),
           ),
@@ -175,12 +176,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       Row(
         children: [
           Expanded(
-            child: _stat('Unpaid', Fmt.moneyShort(d.unpaid), 'outstanding', subColor: AppColors.rose, onTap: () => shell?.go(1)),
+            child: _stat('Unpaid'.tr, Fmt.moneyShort(d.unpaid), 'outstanding'.tr, subColor: AppColors.rose, onTap: () => shell?.go(1)),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: _stat(
-              'E-way pending',
+              'E-way pending'.tr,
               '${d.pendingEway}',
               '≥ ₹50,000',
               subColor: d.pendingEway > 0 ? AppColors.rose : AppColors.sage,
@@ -192,13 +193,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       const SizedBox(height: 18),
       Row(
         children: [
-          _quick(Icons.add_rounded, 'New Bill', _newBill),
-          _quick(Icons.receipt_long_outlined, 'Bills', () => shell?.go(1)),
-          _quick(Icons.inventory_2_outlined, 'Products', () => shell?.go(2)),
-          _quick(Icons.photo_library_outlined, 'Gallery', () => shell?.go(3)),
+          _quick(Icons.add_rounded, 'New Bill'.tr, _newBill),
+          _quick(Icons.receipt_long_outlined, 'Bills'.tr, () => shell?.go(1)),
+          _quick(Icons.inventory_2_outlined, 'Products'.tr, () => shell?.go(2)),
+          _quick(Icons.photo_library_outlined, 'Gallery'.tr, () => shell?.go(3)),
           _quick(
             Icons.people_outline,
-            'Customers',
+            'Customers'.tr,
             () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PartiesScreen())),
           ),
         ],
@@ -212,8 +213,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Expanded(
-                  child: Text('Monthly sales', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: -0.2)),
+                Expanded(
+                  child: Text('Monthly sales'.tr, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: -0.2)),
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -222,7 +223,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       Fmt.moneyShort(d.allTotal),
                       style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink),
                     ),
-                    Text('all time · ${d.allBills} bills', style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                    Text('all time · {n} bills'.trf({'n': d.allBills}), style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
                   ],
                 ),
               ],
@@ -233,7 +234,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
       if (d.topParties.isNotEmpty) ...[
-        const SectionTitle('Top customers'),
+        SectionTitle('Top customers'.tr),
         Panel(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
@@ -263,7 +264,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
-                            Text('${d.topParties[i].bills} bill${d.topParties[i].bills == 1 ? '' : 's'}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                            Text((d.topParties[i].bills == 1 ? '1 bill'.tr : '{n} bills'.tr).trf({'n': d.topParties[i].bills}), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
                           ],
                         ),
                       ),
@@ -361,8 +362,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _chart(Dashboard d) {
     if (d.monthly.isEmpty) {
-      return const Center(
-        child: Text('No sales yet', style: TextStyle(color: AppColors.muted)),
+      return Center(
+        child: Text('No sales yet'.tr, style: const TextStyle(color: AppColors.muted)),
       );
     }
     final maxY = d.monthly.map((m) => m.total).fold<double>(0, (a, b) => a > b ? a : b);
@@ -430,10 +431,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 /// "Good morning" before 12:00, "Good afternoon" before 17:00, then "Good evening".
-String greeting(DateTime now) => now.hour < 12 ? 'Good morning' : (now.hour < 17 ? 'Good afternoon' : 'Good evening');
+String greeting(DateTime now) => now.hour < 12 ? 'Good morning'.tr : (now.hour < 17 ? 'Good afternoon'.tr : 'Good evening'.tr);
 
 /// "Monday, 30-11-2026"
-String headerDate(DateTime d) => '${DateFormat('EEEE').format(d)}, ${Fmt.dateOf(d)}';
+String headerDate(DateTime d) {
+  String day;
+  try {
+    day = DateFormat('EEEE', AppLang.instance.isGujarati ? 'gu' : 'en_IN').format(d);
+  } catch (_) {
+    day = DateFormat('EEEE', 'en_IN').format(d); // Gujarati date names not loaded (tests)
+  }
+  return '$day, ${Fmt.dateOf(d)}';
+}
 
 /// Index of the current month in "YYYY-MM" keys; the last bar when the current month has no sales yet.
 int currentMonthIndex(List<String> months, DateTime now) {

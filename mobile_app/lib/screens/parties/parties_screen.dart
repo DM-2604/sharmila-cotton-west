@@ -9,6 +9,7 @@ import '../../services/parties_service.dart';
 import '../../widgets/common.dart';
 import '../../widgets/pickers.dart';
 import 'party_form_screen.dart';
+import '../../core/i18n.dart';
 
 class PartiesScreen extends StatefulWidget {
   const PartiesScreen({super.key});
@@ -66,14 +67,14 @@ class _PartiesScreenState extends State<PartiesScreen> {
     final list = [...local, ..._server.where((p) => !ids.contains(p.id))];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Customers'),
-        bottom: SearchBarBottom(field: SearchField(hint: 'Search name / નામ, GSTIN, city, phone', onChanged: _search)),
+        title: Text('Customers'.tr),
+        bottom: SearchBarBottom(field: SearchField(hint: 'Search name / નામ, GSTIN, city, phone'.tr, onChanged: _search)),
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'party-add',
         onPressed: () => _open(),
         icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('New customer'),
+        label: Text('New customer'.tr),
       ),
       body: RefreshIndicator(
         onRefresh: _load,
@@ -84,8 +85,8 @@ class _PartiesScreenState extends State<PartiesScreen> {
                     const SizedBox(height: 80),
                     EmptyState(
                       icon: Icons.people_outline,
-                      title: _q.isEmpty ? 'No customers yet' : 'No match',
-                      message: _q.isEmpty ? 'Add the buyers you bill.' : 'Try another name, city, GSTIN or phone.',
+                      title: _q.isEmpty ? 'No customers yet'.tr : 'No match'.tr,
+                      message: _q.isEmpty ? 'Add the buyers you bill.'.tr : 'Try another name, city, GSTIN or phone.'.tr,
                     ),
                   ])
                 : ListView.separated(

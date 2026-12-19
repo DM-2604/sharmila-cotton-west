@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/bilingual.dart';
 import '../core/theme.dart';
 import '../services/translate_service.dart';
+import '../core/i18n.dart';
 
 /// "Name (English)" + "નામ (ગુજરાતી)" with auto-suggestions from `/api/translate`.
 ///
@@ -108,7 +109,7 @@ class _BilingualNameFieldsState extends State<BilingualNameFields> {
 
   String? _validate(String? _) {
     if (!widget.requiredField) return null;
-    return clean(widget.en.text).isEmpty && clean(widget.gu.text).isEmpty ? 'Enter the name in English or Gujarati' : null;
+    return clean(widget.en.text).isEmpty && clean(widget.gu.text).isEmpty ? 'Enter the name in English or Gujarati'.tr : null;
   }
 
   Widget? _hint(bool suggested) => suggested
@@ -131,10 +132,10 @@ class _BilingualNameFieldsState extends State<BilingualNameFields> {
           autofocus: widget.autofocus,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(
-            labelText: 'Name (English)',
+            labelText: 'Name (English)'.tr,
             suffixIcon: _hint(_enSuggested),
             suffixIconConstraints: const BoxConstraints(),
-            helperText: _enSuggested ? 'Suggested from Gujarati — edit if needed' : null,
+            helperText: _enSuggested ? 'Suggested from Gujarati — edit if needed'.tr : null,
           ),
           onChanged: (_) => _onChanged(english: true),
           validator: _validate,
@@ -153,7 +154,7 @@ class _BilingualNameFieldsState extends State<BilingualNameFields> {
                   )
                 : _hint(_guSuggested),
             suffixIconConstraints: const BoxConstraints(),
-            helperText: _guSuggested ? 'Suggested from English — edit if needed' : null,
+            helperText: _guSuggested ? 'Suggested from English — edit if needed'.tr : null,
           ),
           onChanged: (_) => _onChanged(english: false),
           validator: _validate,

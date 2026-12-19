@@ -61,6 +61,7 @@ export default function BillForm() {
   const [taxManual, setTaxManual] = useState(false);
   const [taxIn, setTaxIn] = useState(NO_TAX);
   const [loaded, setLoaded] = useState(!editing);
+  const [wasFinal, setWasFinal] = useState(false);
   const [baseline, setBaseline] = useState(null);
   const saved = useRef(false);
 
@@ -70,6 +71,7 @@ export default function BillForm() {
       if (b.status === 'cancelled') setBlocked('This bill is cancelled and cannot be edited.');
       else if (b.eway_status === 'generated') setBlocked('An e-way bill has been generated for this bill, so it cannot be edited.');
       setBillNo(b.bill_no);
+      setWasFinal(b.status === 'final');
       setF(Object.fromEntries(Object.keys(EMPTY).map(k => [k, b[k] ?? (k === 'party_id' ? null : '')])));
       setPartyText(biLabel(b.party_name_gu, b.party_name));
       setRows(b.items.map(it => ({ key: rowKey++, product_id: it.product_id, product_text: biLabel(it.description_gu, it.description),
@@ -96,7 +98,7 @@ export default function BillForm() {
   }, []);
   const setRow = (key, patch) => setRows(rs => rs.map(r => (r.key === key ? { ...r, ...patch } : r)));
   const pickProduct = (key, p) => setRow(key, { product_id: p.id, product_text: productLabel(p), description: p.name || '', description_gu: p.name_gu || '',
-    unit: p.unit || 'KGS', rate: p.rate ?? '', hsn: p.hsn || '', gst_rate: p.gst_rate || 0 });
+    unit: p.unit || 'KGS', hsn: p.hsn || '', gst_rate: p.gst_rate || 0 });
   const typeProduct = (key, text) => setRow(key, isGujarati(text)
     ? { product_text: text, product_id: null, description_gu: text, description: '', hsn: '', gst_rate: 0 }
     : { product_text: text, product_id: null, description: text, description_gu: '', hsn: '', gst_rate: 0 });
@@ -269,7 +271,7 @@ export default function BillForm() {
             {calc.total >= 50000 && <div className="ewb-note"><Icon name="truck" size={16} /> ₹50,000 or more: an e-way bill will be needed for transport.</div>}
             <div className="save-stack">
               <button className="btn btn-primary" onClick={() => save('final')} disabled={!!busy}><Icon name="check" size={17} /> {busy === 'final' ? 'Saving…' : 'Save as final'}</button>
-              <button className="btn btn-ghost" onClick={() => save('draft')} disabled={!!busy}>{busy === 'draft' ? 'Saving…' : 'Save as draft'}</button>
+              {!wasFinal && <button className="btn btn-ghost" onClick={() => save('draft')} disabled={!!busy}>{busy === 'draft' ? 'Saving…' : 'Save as draft'}</button>}
             </div>
             <p className="note">Final amounts are calculated by the server when you save.</p>
           </div>

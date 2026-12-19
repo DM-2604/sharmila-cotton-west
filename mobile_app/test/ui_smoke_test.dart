@@ -156,13 +156,13 @@ Future<void> shot(WidgetTester t, String name) async {
   });
 }
 
-Future<void> boot(WidgetTester t, {bool loggedIn = true, Size dp = const Size(392.7, 850.9)}) async {
+Future<void> boot(WidgetTester t, {bool loggedIn = true, Size dp = const Size(392.7, 850.9), Map<String, Object> prefs = const {}}) async {
   t.view.devicePixelRatio = 2.75;
   t.view.physicalSize = dp * 2.75;
   addTearDown(t.view.reset);
-  SharedPreferences.setMockInitialValues(loggedIn ? {'auth_token': 't', 'auth_user': jsonEncode(user)} : {});
-  final prefs = await SharedPreferences.getInstance();
-  await t.pumpWidget(RepaintBoundary(key: shotKey, child: buildApp(prefs, client: api)));
+  SharedPreferences.setMockInitialValues({if (loggedIn) ...{'auth_token': 't', 'auth_user': jsonEncode(user)}, ...prefs});
+  final sp = await SharedPreferences.getInstance();
+  await t.pumpWidget(RepaintBoundary(key: shotKey, child: buildApp(sp, client: api)));
   await t.pump(const Duration(milliseconds: 1500)); // splash
   await settle(t);
 }
@@ -176,7 +176,7 @@ Future<void> scrollTo(WidgetTester t, Finder f) async {
   await settle(t, 3);
 }
 
-/// Opens "New Bill" and fills customer Rameshbhai + Cotton Comber Noil (0 % GST, rate 95).
+/// Opens "New Bill" and fills customer Rameshbhai + Cotton Comber Noil (0 % GST; the rate is typed per bill).
 Future<void> startNewBill(WidgetTester t) async {
   await t.tap(find.text('New Bill').first);
   await settle(t);
@@ -184,7 +184,7 @@ Future<void> startNewBill(WidgetTester t) async {
   await settle(t);
   await t.tap(find.textContaining('રમેશભાઈ પટેલ · Rameshbhai Patel'));
   await settle(t);
-  await t.tap(find.text('Select product / ઉત્પાદન'));
+  await t.tap(find.byTooltip('Select product'));
   await settle(t);
   await t.tap(find.textContaining('કપાસ કોમ્બર નોઈલ · Cotton Comber Noil'));
   await settle(t);
@@ -244,12 +244,14 @@ void main() {
     await t.tap(find.textContaining('રમેશભાઈ પટેલ · Rameshbhai Patel'));
     await settle(t);
 
-    await t.tap(find.text('Select product / ઉત્પાદન'));
+    await t.tap(find.byTooltip('Select product'));
     await settle(t);
     await t.tap(find.textContaining('કપાસ કોમ્બર નોઈલ · Cotton Comber Noil'));
     await settle(t);
     expect(find.widgetWithText(TextFormField, 'Bags'), findsNothing); // Bags removed from item rows
+    expect(fieldText(t, find.widgetWithText(TextFormField, 'Rate ₹')), ''); // rate is not copied from the product
     await t.enterText(find.widgetWithText(TextFormField, 'Qty (KGS)'), '1000.5');
+    await t.enterText(find.widgetWithText(TextFormField, 'Rate ₹'), '95');
     await t.enterText(find.widgetWithText(TextFormField, 'Freight (₹)'), '500');
     await settle(t);
     await shot(t, '06-new-bill');
@@ -260,6 +262,28 @@ void main() {
     expect(find.text('Manual'), findsNothing);
     expect(find.text('Send to Website'), findsOneWidget);
     await shot(t, '06b-new-bill-total');
+  });
+
+  testWidgets('item name: type freely, suggestions link a product, rate stays empty', (t) async {
+    await boot(t);
+    await t.tap(find.text('New Bill').first);
+    await settle(t);
+    final nameField = find.byKey(const Key('item-name'));
+    expect(find.widgetWithText(TextFormField, 'Type or select product'), findsOneWidget);
+
+    // Suggestion from the product list
+    await t.enterText(nameField, 'comber');
+    await settle(t);
+    await t.tap(find.textContaining('કપાસ કોમ્બર નોઈલ · Cotton Comber Noil').last);
+    await settle(t);
+    expect(fieldText(t, nameField), 'કપાસ કોમ્બર નોઈલ · Cotton Comber Noil');
+    expect(fieldText(t, find.widgetWithText(TextFormField, 'Rate ₹')), '');
+    await shot(t, '06c-item-suggestion');
+
+    // Free text that is not a product
+    await t.enterText(nameField, 'Loose cotton waste');
+    await settle(t);
+    expect(find.textContaining('Cotton Comber Noil'), findsNothing);
   });
 
   testWidgets('manual CGST/SGST: live total, Manual chip, Auto reset, payload', (t) async {
@@ -422,6 +446,7 @@ void main() {
     await settle(t);
     await startNewBill(t);
     await t.enterText(find.widgetWithText(TextFormField, 'Qty (KGS)'), '1000.5');
+    await t.enterText(find.widgetWithText(TextFormField, 'Rate ₹'), '95');
     await settle(t);
     await scrollTo(t, taxField('igst'));
     await t.enterText(taxField('cgst'), '12345.67');
@@ -436,6 +461,57 @@ void main() {
       await settle(t);
     }
     await shot(t, 's06-settings');
+  });
+
+  // Phone set to Gujarati: the app follows it; every main screen lays out on a small phone.
+  testWidgets('Gujarati phone: app follows phone language, no overflow, switch back to English', (t) async {
+    t.platformDispatcher.localesTestValue = const [Locale('gu', 'IN')];
+    addTearDown(t.platformDispatcher.clearLocalesTestValue);
+    await boot(t, loggedIn: false, dp: const Size(360, 740));
+    expect(find.text('સ્ટાફ લૉગિન'), findsOneWidget);
+    await t.tap(find.text('લૉગિન કરો')); // empty form → messages in Gujarati
+    await settle(t);
+    expect(find.text('તમારું યુઝરનેમ લખો'), findsOneWidget);
+    expect(find.text('તમારો પાસવર્ડ લખો'), findsOneWidget);
+    await shot(t, 'gu01-login');
+    await t.enterText(find.widgetWithText(TextFormField, 'યુઝરનેમ'), 'admin');
+    await t.enterText(find.widgetWithText(TextFormField, 'પાસવર્ડ'), 'x');
+    await t.tap(find.text('લૉગિન કરો'));
+    await settle(t);
+    await shot(t, 'gu02-dashboard');
+    await t.tap(find.text('બિલ').last);
+    await settle(t);
+    await shot(t, 'gu03-bills');
+    await t.tap(find.text('SCW/2026-27/0004'));
+    await settle(t);
+    await shot(t, 'gu04-bill-detail');
+    await t.tap(find.byTooltip('પાછા'));
+    await settle(t);
+    await t.tap(find.text('નવું બિલ').first);
+    await settle(t);
+    await shot(t, 'gu05-new-bill');
+    await t.tap(find.byTooltip('પાછા'));
+    await settle(t);
+    for (final tab in ['ઉત્પાદનો', 'ગેલેરી', 'સેટિંગ્સ']) {
+      await t.tap(find.text(tab).last);
+      await settle(t);
+    }
+    await shot(t, 'gu06-settings');
+    // Settings → App language → English: the whole app switches at once.
+    await scrollTo(t, find.text('ઍપની ભાષા'));
+    await t.tap(find.text('ઍપની ભાષા'));
+    await settle(t);
+    await t.tap(find.text('English'));
+    await settle(t);
+    expect(find.text('App language'), findsOneWidget);
+    expect(find.text('Settings').last, findsOneWidget);
+    expect(find.text('Bills'), findsWidgets);
+  });
+
+  testWidgets('App language set to ગુજરાતી in Settings overrides an English phone', (t) async {
+    await boot(t, prefs: {'app_language': 'gu'});
+    expect(find.text('નવું બિલ'), findsWidgets);
+    expect(find.text('હોમ'), findsOneWidget);
   });
 
   testWidgets('customer form suggests Gujarati name', (t) async {

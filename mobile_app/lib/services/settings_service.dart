@@ -14,14 +14,19 @@ class SettingsService extends ChangeNotifier {
   Map<String, String> get values => _values;
   String get companyStateCode => (_values['state_code'] ?? '').trim().isEmpty ? '24' : _values['state_code']!.trim();
 
+  DateTime _fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Cached for 2 minutes, so a change made on the website (phones, bank, terms…) reaches the next PDF quickly.
   Future<Map<String, String>> load({bool force = false}) {
-    if (!force && _values.isNotEmpty) return Future.value(_values);
+    final fresh = DateTime.now().difference(_fetchedAt) < const Duration(minutes: 2);
+    if (!force && fresh && _values.isNotEmpty) return Future.value(_values);
     return _loading ??= _fetch().whenComplete(() => _loading = null);
   }
 
   Future<Map<String, String>> _fetch() async {
     final res = await api.get('/api/settings');
     _values = Map<String, dynamic>.from(res as Map).map((k, v) => MapEntry(k, asStr(v)));
+    _fetchedAt = DateTime.now();
     notifyListeners();
     return _values;
   }

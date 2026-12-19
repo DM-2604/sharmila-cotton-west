@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../components/AuthContext.jsx';
-import CottonMark from '../../components/CottonMark.jsx';
 import Icon from '../../components/Icon.jsx';
-import { initials } from './ui.jsx';
+import { initials, Loading, MeldiMaLogo } from './ui.jsx';
 import '../../styles/portal.css';
 
 const NAV = [
@@ -17,7 +16,7 @@ export function usePortalTitle(t) { useEffect(() => { document.title = `${t} · 
 export function RequireAuth({ children }) {
   const { user, checking } = useAuth();
   const loc = useLocation();
-  if (checking) return <div className="spinner" role="status" aria-label="Loading" />;
+  if (checking) return <div className="portal p-boot"><Loading size={96} /></div>;
   if (!user) return <Navigate to="/portal/login" replace state={{ from: loc.pathname + loc.search }} />;
   return children;
 }
@@ -28,7 +27,7 @@ const store = {
 };
 
 export function BrandTile({ size = 38 }) {
-  return <span className="brand-tile" style={{ width: size, height: size }}><CottonMark size={Math.round(size * 0.72)} /></span>;
+  return <span className="brand-tile" style={{ width: size, height: size }}><MeldiMaLogo size={Math.round(size * 0.82)} /></span>;
 }
 
 function UserMenu({ user, isAdmin, logout }) {

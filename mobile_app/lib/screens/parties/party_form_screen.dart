@@ -8,6 +8,7 @@ import '../../models/models.dart';
 import '../../services/parties_service.dart';
 import '../../widgets/bilingual_name_fields.dart';
 import '../../widgets/common.dart';
+import '../../core/i18n.dart';
 
 /// Add/edit customer (also used for quick-add from the bill form). Pops with the saved [Party].
 class PartyFormScreen extends StatefulWidget {
@@ -64,7 +65,7 @@ class _PartyFormScreenState extends State<PartyFormScreen> {
             email: _email.text,
           ));
       if (mounted) {
-        showSnack(context, 'Customer saved');
+        showSnack(context, 'Customer saved'.tr);
         Navigator.pop(context, saved);
       }
     } catch (e) {
@@ -75,8 +76,8 @@ class _PartyFormScreenState extends State<PartyFormScreen> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, 'Delete customer?', '"${p!.label}" will be removed. Existing bills keep their details.',
-        ok: 'Delete', destructive: true)) {
+    if (!await confirm(context, 'Delete customer?'.tr, '"{name}" will be removed. Existing bills keep their details.'.trf({'name': p!.label}),
+        ok: 'Delete'.tr, destructive: true)) {
       return;
     }
     if (!mounted) return;
@@ -84,14 +85,14 @@ class _PartyFormScreenState extends State<PartyFormScreen> {
     final ok = await runBusy(context, () async {
       await svc.delete(p!.id!);
       return true;
-    }, success: 'Customer deleted');
+    }, success: 'Customer deleted'.tr);
     if (ok == true && mounted) Navigator.pop(context, p);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: Text(p == null ? 'New customer' : 'Edit customer'),
+          title: Text(p == null ? 'New customer'.tr : 'Edit customer'.tr),
           actions: [if (p?.id != null) IconButton(onPressed: _delete, icon: const Icon(Icons.delete_outline))],
         ),
         body: Form(
@@ -101,7 +102,7 @@ class _PartyFormScreenState extends State<PartyFormScreen> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
             BilingualNameFields(en: _name, gu: _nameGu, kind: 'name', autofocus: p == null),
-            const SectionTitle('Tax'),
+            SectionTitle('Tax'.tr),
             TextFormField(
               controller: _gstin,
               textCapitalization: TextCapitalization.characters,
@@ -110,48 +111,48 @@ class _PartyFormScreenState extends State<PartyFormScreen> {
                 LengthLimitingTextInputFormatter(15),
                 TextInputFormatter.withFunction((o, n) => n.copyWith(text: n.text.toUpperCase())),
               ],
-              decoration: const InputDecoration(labelText: 'GSTIN (optional)', helperText: 'State is filled from the first two digits'),
+              decoration: InputDecoration(labelText: 'GSTIN (optional)'.tr, helperText: 'State is filled from the first two digits'.tr),
               onChanged: _onGstin,
               validator: (v) {
                 final g = (v ?? '').trim().toUpperCase();
                 if (g.isEmpty) return null;
-                return gstinPattern.hasMatch(g) ? null : 'GSTIN looks wrong (15 characters, e.g. 24ABCDE1234F1Z5)';
+                return gstinPattern.hasMatch(g) ? null : 'GSTIN looks wrong (15 characters, e.g. 24ABCDE1234F1Z5)'.tr;
               },
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: gstStates.containsKey(_stateCode) ? _stateCode : null,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'State'),
+              decoration: InputDecoration(labelText: 'State'.tr),
               items: [for (final e in gstStates.entries) DropdownMenuItem(value: e.key, child: Text('${e.value} (${e.key})'))],
               onChanged: (v) => setState(() => _stateCode = v ?? '24'),
             ),
-            const SectionTitle('Address'),
-            TextFormField(controller: _address, maxLines: 2, decoration: const InputDecoration(labelText: 'Address')),
+            SectionTitle('Address'.tr),
+            TextFormField(controller: _address, maxLines: 2, decoration: InputDecoration(labelText: 'Address'.tr)),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: TextFormField(controller: _city, decoration: const InputDecoration(labelText: 'City'))),
+              Expanded(child: TextFormField(controller: _city, decoration: InputDecoration(labelText: 'City'.tr))),
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
                   controller: _pincode,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                  decoration: const InputDecoration(labelText: 'PIN code', helperText: 'Needed for e-way bills', helperMaxLines: 2),
-                  validator: (v) => (v ?? '').isEmpty || RegExp(r'^\d{6}$').hasMatch(v!) ? null : '6 digits',
+                  decoration: InputDecoration(labelText: 'PIN code'.tr, helperText: 'Needed for e-way bills'.tr, helperMaxLines: 2),
+                  validator: (v) => (v ?? '').isEmpty || RegExp(r'^\d{6}$').hasMatch(v!) ? null : '6 digits'.tr,
                 ),
               ),
             ]),
-            const SectionTitle('Contact'),
+            SectionTitle('Contact'.tr),
             TextFormField(
               controller: _phone,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone'),
+              decoration: InputDecoration(labelText: 'Phone'.tr),
             ),
             const SizedBox(height: 12),
-            TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+            TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: 'Email'.tr)),
             const SizedBox(height: 24),
-            FilledButton.icon(onPressed: _saving ? null : _save, icon: const Icon(Icons.save_outlined), label: const Text('Save customer')),
+            FilledButton.icon(onPressed: _saving ? null : _save, icon: const Icon(Icons.save_outlined), label: Text('Save customer'.tr)),
           ]),
         ),
       );

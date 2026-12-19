@@ -1,6 +1,6 @@
 // Sharmila Cotton West — API (Cloudflare Worker + D1 + optional R2 for images)
-import { HttpError, json, body, required, slugify, corsHeaders, hashPassword, verifyPassword, signJwt, verifyJwt } from './util.js';
-import { getSettings, getBill, createBill, updateBill, listBills, exportBills, dashboard } from './bills.js';
+import { HttpError, json, body, required, financialYear, istToday, slugify, corsHeaders, hashPassword, verifyPassword, signJwt, verifyJwt } from './util.js';
+import { getSettings, setSettingsCache, getBill, createBill, updateBill, listBills, exportBills, dashboard } from './bills.js';
 import { generateEwayBill, saveEwayBill, eWayJson } from './ewaybill.js';
 import { suggest, ensureBilingual, isGujarati, learn } from './translit.js';
 
@@ -14,13 +14,19 @@ const add = (method, path, auth, handler) => {
   routes.push({ method, re, keys, auth, handler });
 };
 
+// The user row is re-checked at most every 30 s per user (disabling a user or changing a login clears it at once).
+const userCache = new Map();
+const forgetUser = id => userCache.delete(Number(id));
 async function authUser(req, env) {
   const h = req.headers.get('Authorization') || '';
   const claims = h.startsWith('Bearer ') ? await verifyJwt(h.slice(7), env.JWT_SECRET) : null;
   if (!claims) throw new HttpError(401, 'Please log in');
+  const hit = userCache.get(Number(claims.sub));
+  if (hit && Date.now() - hit.at < 30_000) return { ...hit.user };
   const user = await env.DB.prepare('SELECT id, name, username, role, active FROM users WHERE id = ?').bind(claims.sub).first();
-  if (!user || !user.active) throw new HttpError(401, 'Account disabled');
-  return user;
+  if (!user || !user.active) { forgetUser(claims.sub); throw new HttpError(401, 'Account disabled'); }
+  userCache.set(Number(claims.sub), { at: Date.now(), user });
+  return { ...user };
 }
 
 // Generic CRUD helper for simple tables
@@ -43,15 +49,15 @@ function crud(table, fields, { orderBy = 'id DESC', search = [], before = async 
     create: async (env, req) => {
       const row = await before(pick(await body(req)), true, env);
       const cols = Object.keys(row);
-      const res = await env.DB.prepare(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`).bind(...cols.map(c => row[c])).run();
-      return json(await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(res.meta.last_row_id).first(), 201);
+      return json(await env.DB.prepare(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) RETURNING *`).bind(...cols.map(c => row[c])).first(), 201);
     },
     update: async (env, req, id) => {
       const row = await before(pick(await body(req)), false, env);
       const cols = Object.keys(row);
       if (!cols.length) throw new HttpError(400, 'Nothing to update');
-      await env.DB.prepare(`UPDATE ${table} SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`).bind(...cols.map(c => row[c]), id).run();
-      return json(await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(id).first());
+      const updated = await env.DB.prepare(`UPDATE ${table} SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ? RETURNING *`).bind(...cols.map(c => row[c]), id).first();
+      if (!updated) throw new HttpError(404, 'Not found');
+      return json(updated);
     },
     remove: async (env, id) => {
       await env.DB.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(id).run();
@@ -90,18 +96,18 @@ const adminOnly = u => { if (u.role !== 'admin') throw new HttpError(403, 'Admin
 add('GET', '/api/health', false, () => json({ ok: true, service: 'scw-api' }));
 add('GET', '/api/public/site', false, async (env) => {
   const s = await getSettings(env);
-  return json(Object.fromEntries(PUBLIC_SETTING_KEYS.map(k => [k, s[k] ?? null])), 200, { 'Cache-Control': 'public, max-age=300' });
+  return json(Object.fromEntries(PUBLIC_SETTING_KEYS.map(k => [k, s[k] ?? null])), 200, { 'Cache-Control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=86400' });
 });
 add('GET', '/api/public/products', false, async (env) => {
   const { results } = await env.DB.prepare(`SELECT id, name, name_gu, slug, category, description, unit, image_url FROM products
     WHERE show_on_website = 1 ORDER BY sort_order, name`).all();
-  return json(results, 200, { 'Cache-Control': 'public, max-age=120' });
+  return json(results, 200, { 'Cache-Control': 'public, max-age=120, s-maxage=120, stale-while-revalidate=86400' });
 });
 add('GET', '/api/public/gallery', false, async (env, { url }) => {
   const type = url.searchParams.get('type');
   const { results } = await env.DB.prepare(`SELECT id, type, title, caption, album, image_url, taken_on FROM gallery
     ${type ? 'WHERE type = ?' : ''} ORDER BY sort_order, id DESC LIMIT 500`).bind(...(type ? [type] : [])).all();
-  return json(results, 200, { 'Cache-Control': 'public, max-age=120' });
+  return json(results, 200, { 'Cache-Control': 'public, max-age=120, s-maxage=120, stale-while-revalidate=86400' });
 });
 add('POST', '/api/public/inquiry', false, async (env, { req }) => {
   const b = await body(req);
@@ -113,7 +119,7 @@ add('POST', '/api/public/inquiry', false, async (env, { req }) => {
 });
 add('GET', '/api/files/:key', false, async (env, { params }) => {
   const key = decodeURIComponent(params.key);
-  const cache = { 'Cache-Control': 'public, max-age=31536000, immutable' };
+  const cache = { 'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable' };
   if (env.IMAGES) {                       // R2 (if enabled)
     const obj = await env.IMAGES.get(key);
     if (obj) return new Response(obj.body, { headers: { 'Content-Type': obj.httpMetadata?.contentType || 'image/jpeg', ...cache } });
@@ -136,7 +142,7 @@ add('POST', '/api/auth/setup', false, async (env, { req }) => {
   if (r.n > 0) throw new HttpError(403, 'Setup already completed');
   const b = await body(req);
   required(b, ['name', 'username', 'password']);
-  if (String(b.password).length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
+  if (!String(b.password ?? '')) throw new HttpError(400, 'Password is required');
   await env.DB.prepare("INSERT INTO users (name, username, password_hash, role) VALUES (?,?,?,'admin')")
     .bind(b.name, String(b.username).toLowerCase().trim(), await hashPassword(b.password)).run();
   return json({ ok: true }, 201);
@@ -150,14 +156,25 @@ add('POST', '/api/auth/login', false, async (env, { req }) => {
   return json({ token, user: { id: u.id, name: u.name, username: u.username, role: u.role } });
 });
 add('GET', '/api/auth/me', true, async (env, { user }) => json(user));
+// Own login: change the login ID (username/email) and/or the password. Any non-empty password is accepted.
 add('POST', '/api/auth/change-password', true, async (env, { req, user }) => {
   const b = await body(req);
-  required(b, ['old_password', 'new_password']);
+  required(b, ['old_password']);
   const u = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first();
-  if (!(await verifyPassword(b.old_password, u.password_hash))) throw new HttpError(400, 'Old password is wrong');
-  if (String(b.new_password).length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
-  await env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(b.new_password), user.id).run();
-  return json({ ok: true });
+  if (!u || !(await verifyPassword(b.old_password, u.password_hash))) throw new HttpError(400, 'Current password is wrong');
+  const sets = [], args = [];
+  const newName = String(b.new_username ?? '').toLowerCase().trim();
+  if (newName && newName !== user.username) {
+    const taken = await env.DB.prepare('SELECT id FROM users WHERE username = ? AND id <> ?').bind(newName, user.id).first();
+    if (taken) throw new HttpError(409, 'That login ID is already used by another user');
+    sets.push('username = ?'); args.push(newName);
+  }
+  if (String(b.new_password ?? '')) { sets.push('password_hash = ?'); args.push(await hashPassword(String(b.new_password))); }
+  if (!sets.length) throw new HttpError(400, 'Nothing to change');
+  await env.DB.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...args, user.id).run();
+  forgetUser(user.id);
+  const me = await env.DB.prepare('SELECT id, name, username, role FROM users WHERE id = ?').bind(user.id).first();
+  return json({ ok: true, user: me });
 });
 
 // ---------- TRANSLATE (English <-> Gujarati suggestions) ----------
@@ -179,7 +196,7 @@ add('POST', '/api/users', true, async (env, { req, user }) => {
   adminOnly(user);
   const b = await body(req);
   required(b, ['name', 'username', 'password']);
-  if (String(b.password).length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
+  if (!String(b.password ?? '')) throw new HttpError(400, 'Password is required');
   const res = await env.DB.prepare('INSERT INTO users (name, username, password_hash, role) VALUES (?,?,?,?)')
     .bind(b.name, String(b.username).toLowerCase().trim(), await hashPassword(b.password), b.role === 'admin' ? 'admin' : 'staff').run();
   return json({ id: res.meta.last_row_id }, 201);
@@ -190,14 +207,21 @@ add('PUT', '/api/users/:id', true, async (env, { req, user, params }) => {
   if (Number(params.id) === user.id && (b.active === false || b.active === 0 || b.role === 'staff')) throw new HttpError(400, 'You cannot disable or demote your own account');
   const sets = [], args = [];
   if (b.name) { sets.push('name = ?'); args.push(b.name); }
+  if (b.username) {
+    const un = String(b.username).toLowerCase().trim();
+    const taken = await env.DB.prepare('SELECT id FROM users WHERE username = ? AND id <> ?').bind(un, params.id).first();
+    if (taken) throw new HttpError(409, 'That login ID is already used by another user');
+    sets.push('username = ?'); args.push(un);
+  }
   if (b.role) { sets.push('role = ?'); args.push(b.role === 'admin' ? 'admin' : 'staff'); }
   if (b.active !== undefined) { sets.push('active = ?'); args.push(b.active ? 1 : 0); }
   if (b.password) {
-    if (String(b.password).length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
+    if (!String(b.password ?? '')) throw new HttpError(400, 'Password is required');
     sets.push('password_hash = ?'); args.push(await hashPassword(b.password));
   }
   if (!sets.length) throw new HttpError(400, 'Nothing to update');
   await env.DB.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...args, params.id).run();
+  forgetUser(params.id);
   return json({ ok: true });
 });
 
@@ -206,10 +230,24 @@ add('GET', '/api/settings', true, async (env) => json(await getSettings(env)));
 add('PUT', '/api/settings', true, async (env, { req, user }) => {
   adminOnly(user);
   const b = await body(req);
-  const stmts = Object.entries(b).filter(([k]) => /^[a-z_]{2,40}$/.test(k))
-    .map(([k, v]) => env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, v == null ? '' : String(v)));
-  if (stmts.length) await env.DB.batch(stmts);
-  return json(await getSettings(env));
+  const changes = Object.fromEntries(Object.entries(b).filter(([k]) => /^[a-z_]{2,40}$/.test(k)).map(([k, v]) => [k, v == null ? '' : String(v)]));
+  // The start number applies to the financial year in which it is set; the next year numbers from 0001 again.
+  if ('bill_start_no' in changes) {
+    const cur = await getSettings(env, { fresh: true });
+    if (changes.bill_start_no !== (cur.bill_start_no ?? '')) changes.bill_start_fy = financialYear(istToday());
+  }
+  if (Object.keys(changes).length) {
+    // Every changed key in one statement (one round trip), then the full list back in the same batch.
+    const [, all] = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO settings (key, value) SELECT j.key, j.value FROM json_each(?) j WHERE true
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(JSON.stringify(changes)),
+      env.DB.prepare('SELECT key, value FROM settings'),
+    ]);
+    const value = Object.fromEntries(all.results.map(r => [r.key, r.value]));
+    setSettingsCache(value);
+    return json(value);
+  }
+  return json(await getSettings(env, { fresh: true }));
 });
 
 // ---------- UPLOADS (R2) ----------
@@ -253,13 +291,14 @@ add('PATCH', '/api/bills/:id/payment', true, async (env, { req, params }) => {
 });
 // Cancelling a bill that has a live e-way bill needs { "ewb_cancelled": true }: the EWB must be cancelled on the portal too.
 add('POST', '/api/bills/:id/cancel', true, async (env, { req, params }) => {
-  const bill = await getBill(env, params.id);
+  const bill = await env.DB.prepare('SELECT eway_status, eway_bill_no FROM bills WHERE id = ?').bind(params.id).first();
+  if (!bill) throw new HttpError(404, 'Bill not found');
   const b = await req.json().catch(() => ({}));
   if (bill.eway_status === 'generated' && !b.ewb_cancelled) {
     throw new HttpError(409, `E-way bill ${bill.eway_bill_no} is active. Cancel it on ewaybillgst.gov.in first (within 24 hours of generation), then confirm.`);
   }
-  if (bill.eway_status === 'generated') await env.DB.prepare("UPDATE bills SET eway_status = 'cancelled' WHERE id = ?").bind(params.id).run();
-  await env.DB.prepare("UPDATE bills SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?").bind(params.id).run();
+  await env.DB.prepare(`UPDATE bills SET status = 'cancelled', updated_at = datetime('now'),
+    eway_status = CASE WHEN eway_status = 'generated' THEN 'cancelled' ELSE eway_status END WHERE id = ?`).bind(params.id).run();
   return json(await getBill(env, params.id));
 });
 add('DELETE', '/api/bills/:id', true, async (env, { params, user }) => {

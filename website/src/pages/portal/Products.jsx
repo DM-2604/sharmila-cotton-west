@@ -11,7 +11,7 @@ import BiNameFields from '../../components/BiNameFields.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
-import { Empty, PageHead, SearchInput } from './ui.jsx';
+import { Empty, PageHead, SearchInput, Loading } from './ui.jsx';
 import Select from '../../components/Select.jsx';
 
 const EMPTY = { name: '', name_gu: '', category: '', description: '', hsn: '', unit: 'KGS', rate: '', gst_rate: '', image_url: '', show_on_website: 1, sort_order: 0 };
@@ -91,7 +91,7 @@ export default function Products() {
           <table className="tbl tbl-stack">
             <thead><tr><th>Product</th><th>Category</th><th>HSN</th><th>Unit</th><th className="num">Rate (₹)</th><th className="num">GST</th><th>On website</th><th className="num">Actions</th></tr></thead>
             <tbody>
-              {loading && !all.length ? <tr><td colSpan={8}><div className="spinner" /></td></tr>
+              {loading && !all.length ? <tr><td colSpan={8}><Loading inline /></td></tr>
                 : !list.length ? <tr><td colSpan={8}><Empty icon="box" title={q ? 'No products match' : 'No products yet'}
                     action={!q && <button className="btn btn-primary btn-sm" onClick={() => setEdit({})}><Icon name="plus" size={16} /> Add first product</button>}>
                     {q ? 'Try another word or the other script.' : 'Products fill bill items with rate, HSN and GST in one click.'}</Empty></td></tr>

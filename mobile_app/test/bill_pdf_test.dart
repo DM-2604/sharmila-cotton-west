@@ -21,7 +21,7 @@ BillPdfFonts loadFonts() {
   BillPdfFonts.files.forEach((k, file) {
     bytes[k] = ByteData.sublistView(File('assets/fonts/$file').readAsBytesSync());
   });
-  return BillPdfFonts.fromBytes(bytes);
+  return BillPdfFonts.fromBytes(bytes, logo: File(BillPdfFonts.logoAsset).readAsBytesSync());
 }
 
 const settings = {
@@ -219,7 +219,7 @@ void main() {
 
   test('classic layout: copies, seller from settings, amounts in words', () async {
     final bytes = await buildBillPdf(Bill.fromJson(billJson(gst: true)),
-        {...settings, 'pan': 'ABCDE1234F', 'terms': '1. Subject to Himatnagar jurisdiction.\n2. Interest 24% p.a. after due date.'}, fonts);
+        {...settings, 'bill_copies': '3', 'pan': 'ABCDE1234F', 'terms': '1. Subject to Himatnagar jurisdiction.\n2. Interest 24% p.a. after due date.'}, fonts);
     File('${out.path}/app-bill-classic.pdf').writeAsBytesSync(bytes);
     final text = pdfText('${out.path}/app-bill-classic.pdf');
     if (text == null) return markTestSkipped('pdftotext not installed');
@@ -234,13 +234,38 @@ void main() {
     expect('\f'.allMatches(text).length, greaterThanOrEqualTo(2)); // three pages
   });
 
-  test('one copy when bill_copies = 1', () async {
-    final bytes = await buildBillPdf(Bill.fromJson(billJson(gst: false)), {...settings, 'bill_copies': '1'}, fonts);
+  test('bill-book details: 3 phones, blessing line, PROPRIETOR, 6 conditions, bank', () async {
+    final real = {...settings,
+      'gstin': '24AAACT1234Q1Z9', 'pan': 'AAACT1234Q',
+      'address': 'Plot 1, Test Estate,\nHimatnagar, Dist. Sabarkantha, Gujarat', 'pincode': '383001',
+      'bill_phones': '9800000001, 9800000002, 9800000003, 9800000004', 'bill_header': '|| Jay Meldi Krupa ||', 'signatory': 'PROPRIETOR',
+      'bank_name': 'TEST BANK', 'bank_account': '00001234567890', 'bank_ifsc': 'TEST0001234', 'bank_branch': 'Test Branch',
+      'terms': 'We are not responsible for any Breakage / Damage / Shortage / Leakage in transit.\nOur responsibility ceases when the goods are delivered to the carrier.\nGoods once sold will not be accepted back.\nInterest @ 12% p.a. will be charged if invoice is not paid on or before due date.\nPayment should be made by A/c. RTGS/NEFT only.\nSubject to Himatnagar Jurisdiction.'};
+    for (final n in [3, 40]) {
+      final j = billJson(gst: true);
+      j['items'] = [for (var i = 0; i < n; i++) {...(j['items'] as List).first as Map<String, dynamic>, 'description': 'Row ${i + 1}'}];
+      final bytes = await buildBillPdf(Bill.fromJson(j), real, fonts);
+      File('${out.path}/app-bill-book-$n.pdf').writeAsBytesSync(bytes);
+      final text = pdfText('${out.path}/app-bill-book-$n.pdf');
+      if (text == null) return markTestSkipped('pdftotext not installed');
+      for (final want in ['Jay Meldi Krupa', 'Mo. 98000 00001', '98000 00003', 'GSTIN : 24AAACT1234Q1Z9', 'PAN NO : AAACT1234Q', 'PROPRIETOR', 'TEST0001234',
+          '00001234567890', 'Subject to Himatnagar Jurisdiction', 'Row $n']) {
+        expect(text, contains(want), reason: '$n rows: $want');
+      }
+    }
+  });
+
+  test('one copy by default (bill_copies not set)', () async {
+    expect(billCopies(const {}), 1);
+    expect(billCopies(const {'bill_copies': '2'}), 2);
+    final bytes = await buildBillPdf(Bill.fromJson(billJson(gst: false)), settings, fonts);
     File('${out.path}/app-bill-one-copy.pdf').writeAsBytesSync(bytes);
     final text = pdfText('${out.path}/app-bill-one-copy.pdf');
     if (text == null) return markTestSkipped('pdftotext not installed');
-    expect(text, contains('ORIGINAL FOR RECIPIENT'));
+    expect(text, isNot(contains('ORIGINAL FOR RECIPIENT'))); // no caption on a single copy
     expect(text, isNot(contains('DUPLICATE FOR TRANSPORTER')));
+    expect(text, contains('BILL DATE'));
+    expect(text, isNot(contains('CHALLAN NO')));
   });
 
   test('long bill flows onto continuation pages with every row printed', () async {
@@ -255,6 +280,22 @@ void main() {
     expect(text, contains('Line item 1 '));
     expect(text, contains('Line item 45'));
     expect(text, contains('Bill Amount In Words'));
+  });
+
+  test('every row is printed for any bill length (pagination edge cases)', () async {
+    final j = billJson(gst: true);
+    final base = (j['items'] as List).first as Map<String, dynamic>;
+    for (var n = 10; n <= 75; n++) {
+      j['items'] = [for (var i = 0; i < n; i++) {...base, 'description': 'Row ${i + 1} end'}];
+      final bytes = await buildBillPdf(Bill.fromJson(j), {...settings, 'bill_copies': '1'}, fonts);
+      final f = File('${out.path}/app-bill-rows.pdf')..writeAsBytesSync(bytes);
+      final text = pdfText(f.path);
+      if (text == null) return markTestSkipped('pdftotext not installed');
+      for (var i = 1; i <= n; i++) {
+        expect(text, contains('Row $i end'), reason: '$n rows: row $i missing');
+      }
+      expect(text, contains('Bill Amount In Words'), reason: '$n rows: totals missing');
+    }
   });
 
   test('panFromGstin / termLines', () {

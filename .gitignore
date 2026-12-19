@@ -32,3 +32,4 @@ mobile_app/ios/Pods/
 .vscode/
 mobile_app/android/.kotlin/
 *.salive
+backups/

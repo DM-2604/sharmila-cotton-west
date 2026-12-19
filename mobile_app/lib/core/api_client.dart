@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart';
 
 import 'config.dart';
 import 'net_error_web.dart' if (dart.library.io) 'net_error_io.dart';
+import 'i18n.dart';
 
 class ApiException implements Exception {
   final int status;
@@ -106,9 +107,9 @@ class ApiClient {
     try {
       return await call().timeout(timeout);
     } on TimeoutException {
-      throw ApiException(0, 'The server took too long to respond. Check your connection and try again.');
+      throw ApiException(0, 'The server took too long to respond. Check your connection and try again.'.tr);
     } on http.ClientException catch (e) {
-      throw ApiException(0, 'Network error: ${e.message}');
+      throw ApiException(0, 'Network error: {e}'.trf({'e': e.message}));
     } catch (e) {
       final msg = platformNetworkError(e, config.apiUrl);
       if (msg != null) throw ApiException(0, msg);
@@ -123,13 +124,13 @@ class ApiClient {
     try {
       return jsonDecode(utf8.decode(res.bodyBytes));
     } catch (_) {
-      throw ApiException(res.statusCode, 'Unexpected response from server');
+      throw ApiException(res.statusCode, 'Unexpected response from server'.tr);
     }
   }
 
   ApiException _error(http.Response res) {
     dynamic body;
-    String message = 'Request failed (${res.statusCode})';
+    String message = 'Request failed ({code})'.trf({'code': res.statusCode});
     try {
       body = jsonDecode(utf8.decode(res.bodyBytes));
       if (body is Map && body['error'] != null) message = body['error'].toString();

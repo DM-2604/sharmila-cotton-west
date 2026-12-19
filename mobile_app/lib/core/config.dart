@@ -13,7 +13,10 @@ class AppConfig extends ChangeNotifier {
   static const _kApiUrl = 'api_url';
 
   final SharedPreferences prefs;
-  AppConfig(this.prefs);
+  AppConfig(this.prefs) {
+    // The server can no longer be changed from the app: drop any address saved by older versions.
+    prefs.remove(_kApiUrl);
+  }
 
   String get apiUrl => normalise(prefs.getString(_kApiUrl) ?? defaultApiUrl);
 

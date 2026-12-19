@@ -2,10 +2,16 @@
 import { HttpError, json, body, required, r2, financialYear, csvEscape, istToday } from './util.js';
 import { ensureBilingual } from './translit.js';
 
-export async function getSettings(env) {
+// Settings change rarely: keep them in memory for a minute (cleared on save) instead of a DB call on every request.
+let settingsCache = null;
+export async function getSettings(env, { fresh = false } = {}) {
+  if (!fresh && settingsCache && Date.now() - settingsCache.at < 60_000) return { ...settingsCache.value };
   const { results } = await env.DB.prepare('SELECT key, value FROM settings').all();
-  return Object.fromEntries(results.map(r => [r.key, r.value]));
+  const value = Object.fromEntries(results.map(r => [r.key, r.value]));
+  settingsCache = { at: Date.now(), value };
+  return { ...value };
 }
+export const setSettingsCache = value => { settingsCache = value ? { at: Date.now(), value } : null; };
 
 // Pure calculation used for every create/update. The client may show a preview,
 // but the server is the source of truth for all amounts.
@@ -64,7 +70,11 @@ async function nextBillNo(env, settings, billDate) {
   const row = await env.DB.prepare(
     `SELECT MAX(CAST(SUBSTR(bill_no, ?) AS INTEGER)) AS n FROM bills WHERE bill_no LIKE ?`
   ).bind(prefix.length + 1, prefix + '%').first();
-  return prefix + String((row?.n || 0) + 1).padStart(4, '0');
+  // Settings → bill_start_no lets numbering continue from the paper bill book, only in the financial year it was
+  // set for (bill_start_fy); the next year starts again at 0001. Numbers already used are never reused.
+  const start = settings.bill_start_fy === financialYear(billDate) ? parseInt(settings.bill_start_no, 10) : 0;
+  const next = Math.max((row?.n || 0) + 1, start > 0 ? start : 1);
+  return prefix + String(next).padStart(4, '0');
 }
 
 const BILL_FIELDS = ['bill_date', 'party_id', 'party_name', 'party_name_gu', 'party_gstin', 'party_address', 'party_city', 'party_state',
@@ -111,87 +121,109 @@ async function enrichItems(env, items) {
   }));
 }
 
-async function writeItems(env, billId, items) {
-  const stmts = [env.DB.prepare('DELETE FROM bill_items WHERE bill_id = ?').bind(billId)];
-  for (const it of items) {
-    stmts.push(env.DB.prepare(
-      `INSERT INTO bill_items (bill_id, line_no, product_id, description, description_gu, hsn, bags, qty, unit, rate, amount, gst_rate)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-    ).bind(billId, it.line_no, it.product_id, it.description, it.description_gu, it.hsn, it.bags, it.qty, it.unit, it.rate, it.amount, it.gst_rate));
-  }
-  await env.DB.batch(stmts);
+// All item rows in ONE statement (any number of items, 2 parameters), so they can share a batch with the bill row.
+// The bill is found by its unique bill_no, which also works for a bill inserted earlier in the same batch.
+const ITEM_COLS = ['line_no', 'product_id', 'description', 'description_gu', 'hsn', 'bags', 'qty', 'unit', 'rate', 'amount', 'gst_rate'];
+function itemStatements(env, billNo, items) {
+  return [
+    env.DB.prepare('DELETE FROM bill_items WHERE bill_id = (SELECT id FROM bills WHERE bill_no = ?)').bind(billNo),
+    env.DB.prepare(`INSERT INTO bill_items (bill_id, ${ITEM_COLS.join(', ')})
+      SELECT (SELECT id FROM bills WHERE bill_no = ?), ${ITEM_COLS.map(c => `json_extract(j.value, '$.${c}')`).join(', ')}
+      FROM json_each(?) j`).bind(billNo, JSON.stringify(items.map(it => Object.fromEntries(ITEM_COLS.map(c => [c, it[c] ?? null]))))),
+  ];
 }
 
 export async function getBill(env, id) {
-  const bill = await env.DB.prepare('SELECT * FROM bills WHERE id = ?').bind(id).first();
-  if (!bill) throw new HttpError(404, 'Bill not found');
-  const { results } = await env.DB.prepare('SELECT * FROM bill_items WHERE bill_id = ? ORDER BY line_no').bind(id).all();
-  return { ...bill, items: results };
+  const [bill, items] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM bills WHERE id = ?').bind(id),
+    env.DB.prepare('SELECT * FROM bill_items WHERE bill_id = ? ORDER BY line_no').bind(id),
+  ]);
+  if (!bill.results[0]) throw new HttpError(404, 'Bill not found');
+  return { ...bill.results[0], items: items.results };
 }
 
 export async function createBill(env, req, user) {
   const input = await body(req);
-  // Idempotent "Send to Website" from the mobile app: same client_ref returns the existing bill.
-  if (input.client_ref) {
-    const existing = await env.DB.prepare('SELECT id FROM bills WHERE client_ref = ?').bind(input.client_ref).first();
-    if (existing) return json({ ...(await getBill(env, existing.id)), duplicate: true });
-  }
-  input.items = await enrichItems(env, input.items);
-  let b = await fillPartyFromMaster(env, pickBill(input));
+  const manualNo = input.bill_no ? String(input.bill_no).trim().toUpperCase() : '';
+  // Independent reads run together: duplicate checks, product details, customer details, settings.
+  const [existing, taken, items, b0, settings] = await Promise.all([
+    // Idempotent "Send to Website" from the mobile app: same client_ref returns the existing bill.
+    input.client_ref ? env.DB.prepare('SELECT id FROM bills WHERE client_ref = ?').bind(input.client_ref).first() : null,
+    manualNo ? env.DB.prepare('SELECT id FROM bills WHERE bill_no = ?').bind(manualNo).first() : null,
+    enrichItems(env, input.items),
+    fillPartyFromMaster(env, pickBill(input)),
+    getSettings(env),
+  ]);
+  if (existing) return json({ ...(await getBill(env, existing.id)), duplicate: true });
+  if (taken) throw new HttpError(409, `Invoice number ${manualNo} is already used. Each invoice number must be unique.`);
+  input.items = items;
+  const b = b0;
   b.bill_date = b.bill_date || istToday();
+  if (b.status === 'cancelled') b.status = 'final';           // cancelling is done with /cancel only
   await ensureBilingual(env, b, 'party_name', 'party_name_gu', 'name');
   required(b, ['party_name']);
 
-
-  const settings = await getSettings(env);
   const calc = calculate({ ...input, ...b }, settings.state_code);
   const source = input.source === 'app' ? 'app' : 'web';
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const bill_no = input.bill_no && attempt === 0 ? String(input.bill_no).trim() : await nextBillNo(env, settings, b.bill_date);
+    const bill_no = manualNo || await nextBillNo(env, settings, b.bill_date);
     const row = { ...b, bill_no, client_ref: input.client_ref || null, source, created_by: user.id,
       is_igst: calc.is_igst, tax_manual: calc.tax_manual, subtotal: calc.subtotal, discount: calc.discount, freight: calc.freight,
       taxable_value: calc.taxable_value, cgst: calc.cgst, sgst: calc.sgst, igst: calc.igst,
       round_off: calc.round_off, total: calc.total };
     const cols = Object.keys(row);
     try {
-      const res = await env.DB.prepare(
-        `INSERT INTO bills (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`
-      ).bind(...cols.map(c => row[c] ?? null)).run();
-      const id = res.meta.last_row_id;
-      await writeItems(env, id, calc.items);
-      return json(await getBill(env, id), 201);
+      // Bill row + all items in one batch (one round trip, run in order as a unit).
+      const [ins] = await env.DB.batch([
+        env.DB.prepare(`INSERT INTO bills (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) RETURNING id`).bind(...cols.map(c => row[c] ?? null)),
+        ...itemStatements(env, bill_no, calc.items).slice(1),
+      ]);
+      return json(await getBill(env, ins.results[0].id), 201);
     } catch (e) {
-      if (!String(e.message).includes('UNIQUE') || attempt === 2) throw e;
-      if (String(e.message).includes('client_ref')) {
+      const msg = String(e.message);
+      if (!msg.includes('UNIQUE')) throw e;
+      if (msg.includes('client_ref')) {
         const ex = await env.DB.prepare('SELECT id FROM bills WHERE client_ref = ?').bind(input.client_ref).first();
         return json({ ...(await getBill(env, ex.id)), duplicate: true });
       }
+      if (manualNo) throw new HttpError(409, `Invoice number ${manualNo} is already used. Each invoice number must be unique.`);
+      if (attempt === 2) throw new HttpError(409, 'Could not get a free invoice number, please try again');
+      // Someone else took this number at the same moment: take the next one.
     }
   }
 }
 
 export async function updateBill(env, req, id) {
-  const current = await getBill(env, id);
+  const input = await body(req);
+  const [current, items, b0, settings] = await Promise.all([
+    getBill(env, id),
+    input.items ? enrichItems(env, input.items) : null,
+    fillPartyFromMaster(env, pickBill(input)),
+    getSettings(env),
+  ]);
   if (current.status === 'cancelled') throw new HttpError(409, 'Cancelled bills cannot be edited');
   if (current.eway_status === 'generated') throw new HttpError(409, 'E-way bill already generated; cancel it before editing');
-  const input = await body(req);
-  if (input.items) input.items = await enrichItems(env, input.items);
-  let b = await fillPartyFromMaster(env, pickBill(input));
+  const b = b0;
+  // A final bill keeps its invoice number for good: it cannot go back to draft (and then be deleted),
+  // and cancelling is only done with /cancel (which checks the e-way bill).
+  if (b.status === 'cancelled' || (current.status === 'final' && b.status && b.status !== 'final')) delete b.status;
+  if (items) input.items = items;
   if ('party_name' in b || 'party_name_gu' in b) await ensureBilingual(env, b, 'party_name', 'party_name_gu', 'name');
   const merged = { ...current, ...b, items: input.items || current.items,
     discount: input.discount ?? current.discount, freight: input.freight ?? current.freight,
     tax_manual: input.tax_manual ?? current.tax_manual,
     cgst: input.cgst ?? current.cgst, sgst: input.sgst ?? current.sgst, igst: input.igst ?? current.igst };
-  const settings = await getSettings(env);
   const calc = calculate(merged, settings.state_code);
   const row = { ...b, is_igst: calc.is_igst, tax_manual: calc.tax_manual, subtotal: calc.subtotal, discount: calc.discount, freight: calc.freight,
     taxable_value: calc.taxable_value, cgst: calc.cgst, sgst: calc.sgst, igst: calc.igst,
     round_off: calc.round_off, total: calc.total, updated_at: new Date().toISOString().replace('T', ' ').slice(0, 19) };
   const cols = Object.keys(row);
-  await env.DB.prepare(`UPDATE bills SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`)
-    .bind(...cols.map(c => row[c] ?? null), id).run();
-  await writeItems(env, id, calc.items);
+  // Bill row + item rows replaced in one batch: never a bill with half its items.
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE bills SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`).bind(...cols.map(c => row[c] ?? null), id),
+    ...itemStatements(env, current.bill_no, calc.items),
+  ]);
   return json(await getBill(env, id));
 }
 

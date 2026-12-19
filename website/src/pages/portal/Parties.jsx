@@ -8,7 +8,7 @@ import PartyForm from '../../components/PartyForm.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
-import { Avatar, Empty, PageHead, SearchInput } from './ui.jsx';
+import { Avatar, Empty, PageHead, SearchInput, Loading } from './ui.jsx';
 
 export default function Parties() {
   usePortalTitle('Customers');
@@ -42,7 +42,7 @@ export default function Parties() {
           <table className="tbl tbl-stack">
             <thead><tr><th>Customer</th><th>GSTIN</th><th>City</th><th>State</th><th>PIN</th><th>Phone</th><th className="num">Actions</th></tr></thead>
             <tbody>
-              {loading && !all.length ? <tr><td colSpan={7}><div className="spinner" /></td></tr>
+              {loading && !all.length ? <tr><td colSpan={7}><Loading inline /></td></tr>
                 : !list.length ? <tr><td colSpan={7}><Empty icon="users" title={q ? 'No customers match' : 'No customers yet'}
                     action={!q && <button className="btn btn-primary btn-sm" onClick={() => setEdit({})}><Icon name="plus" size={16} /> Add first customer</button>}>
                     {q ? 'Try a shorter name, or search in the other script.' : 'Add a customer once and pick them on every bill.'}</Empty></td></tr>

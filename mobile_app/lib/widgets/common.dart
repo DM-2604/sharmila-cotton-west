@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/i18n.dart';
 import '../core/theme.dart';
 import 'brand.dart';
 
@@ -8,7 +9,7 @@ void showSnack(BuildContext context, String message, {bool error = false}) {
   final m = ScaffoldMessenger.maybeOf(context);
   m?.hideCurrentSnackBar();
   m?.showSnackBar(SnackBar(
-    content: Text(message),
+    content: Text(message.tr),
     backgroundColor: error ? AppColors.rose : AppColors.forest,
   ));
 }
@@ -20,14 +21,14 @@ Future<bool> confirm(BuildContext context, String title, String message,
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
+      title: Text(title.tr),
+      content: Text(message.tr),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Cancel'.tr)),
         FilledButton(
           style: destructive ? FilledButton.styleFrom(backgroundColor: AppColors.rose) : null,
           onPressed: () => Navigator.pop(c, true),
-          child: Text(ok),
+          child: Text(ok.tr),
         ),
       ],
     ),
@@ -40,7 +41,7 @@ Future<T?> runBusy<T>(BuildContext context, Future<T> Function() task, {String? 
   showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const PopScope(canPop: false, child: Center(child: CircularProgressIndicator())),
+    builder: (_) => const PopScope(canPop: false, child: Center(child: BrandLoader(size: 84))),
   );
   try {
     final r = await task();
@@ -92,12 +93,12 @@ class EmptyState extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 18),
-            Text(title,
+            Text(title.tr,
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: AppColors.ink)),
             if (message != null) ...[
               const SizedBox(height: 6),
-              Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, height: 1.4)),
+              Text(message!.tr, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, height: 1.4)),
             ],
             if (action != null) ...[const SizedBox(height: 18), action!],
           ]),
@@ -120,7 +121,7 @@ class ErrorView extends StatelessWidget {
             icon: Icons.cloud_off_rounded,
             title: 'Could not load',
             message: errorText(error),
-            action: OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
+            action: OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: Text('Try again'.tr)),
           ),
         ],
       );
@@ -132,10 +133,10 @@ class LoadingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 2.8)),
+          const BrandLoader(size: 64),
           if (label != null) ...[
             const SizedBox(height: 14),
-            Text(label!, style: const TextStyle(color: AppColors.muted)),
+            Text(label!.tr, style: const TextStyle(color: AppColors.muted)),
           ],
         ]),
       );
@@ -160,14 +161,14 @@ class SearchField extends StatelessWidget {
         onChanged: onChanged,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          hintText: hint,
+          hintText: hint.tr,
           hintMaxLines: 1,
           prefixIcon: const Icon(Icons.search),
           border: none,
           enabledBorder: none,
           suffixIcon: controller == null || controller!.text.isEmpty || onClear == null
               ? null
-              : IconButton(tooltip: 'Clear', icon: const Icon(Icons.close), onPressed: onClear),
+              : IconButton(tooltip: 'Clear'.tr, icon: const Icon(Icons.close), onPressed: onClear),
         ),
       ),
     );
@@ -229,7 +230,7 @@ class StatusBadge extends StatelessWidget {
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[Icon(icon, size: 12, color: fg), const SizedBox(width: 4)],
-        Text(label, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)),
+        Text(label.tr, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700)),
       ]),
     );
   }
@@ -244,7 +245,7 @@ class SectionTitle extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
         child: Row(children: [
           Expanded(
-            child: Text(text,
+            child: Text(text.tr,
                 style: const TextStyle(fontSize: 15, letterSpacing: -0.2, fontWeight: FontWeight.w800, color: AppColors.ink)),
           ),
           ?trailing,
@@ -327,7 +328,7 @@ class Pill extends StatelessWidget {
         decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 12, color: foreground), const SizedBox(width: 4)],
-          Text(label, style: TextStyle(color: foreground, fontSize: 11, fontWeight: FontWeight.w700)),
+          Text(label.tr, style: TextStyle(color: foreground, fontSize: 11, fontWeight: FontWeight.w700)),
         ]),
       );
 }
@@ -343,7 +344,7 @@ class InfoRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(flex: 2, child: Text(label, style: TextStyle(color: strong ? AppColors.ink : AppColors.muted, fontWeight: strong ? FontWeight.w600 : FontWeight.w400))),
+          Expanded(flex: 2, child: Text(label.tr, style: TextStyle(color: strong ? AppColors.ink : AppColors.muted, fontWeight: strong ? FontWeight.w600 : FontWeight.w400))),
           const SizedBox(width: 10),
           Expanded(
             flex: 3,

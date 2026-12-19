@@ -8,7 +8,7 @@ import Icon from '../../components/Icon.jsx';
 import { useAuth } from '../../components/AuthContext.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
-import { Avatar, PageHead } from './ui.jsx';
+import { Avatar, PageHead, Loading } from './ui.jsx';
 import Select from '../../components/Select.jsx';
 
 export default function Users() {
@@ -33,7 +33,7 @@ export default function Users() {
           <table className="tbl tbl-stack">
             <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Added</th><th className="num">Actions</th></tr></thead>
             <tbody>
-              {loading && !data ? <tr><td colSpan={5}><div className="spinner" /></td></tr> : (data || []).map((u, k) => (
+              {loading && !data ? <tr><td colSpan={5}><Loading inline /></td></tr> : (data || []).map((u, k) => (
                 <tr key={u.id}>
                   <td className="stack-title"><div className="party-cell"><Avatar name={u.name} tone={u.id === me.id ? 0 : (k % 3) + 1} /><div>
                     <div className="cell-main">{u.name}{u.id === me.id && <span className="badge pb pb-sage" style={{ marginLeft: 8 }}>You</span>}</div>
@@ -66,7 +66,7 @@ function AddUser({ onClose, onSaved }) {
   const set = k => e => setF(s => ({ ...s, [k]: e.target.value }));
   async function save(e) {
     e?.preventDefault(); setErr('');
-    if (f.password.length < 8) return setErr('Password must be at least 8 characters.');
+    if (!f.password) return setErr('Enter a password.');
     setBusy(true);
     try { await api('/api/users', { method: 'POST', body: f }); onSaved(); } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   }
@@ -75,7 +75,7 @@ function AddUser({ onClose, onSaved }) {
       <form className="form-grid-2" onSubmit={save}>
         <label className="field"><span>Name *</span><input value={f.name} onChange={set('name')} required /></label>
         <label className="field"><span>Username *</span><input value={f.username} onChange={set('username')} autoCapitalize="none" required /></label>
-        <label className="field"><span>Password * (min. 8)</span><input type="password" value={f.password} onChange={set('password')} autoComplete="new-password" required /></label>
+        <label className="field"><span>Password *</span><input type="password" value={f.password} onChange={set('password')} autoComplete="new-password" required /></label>
         <label className="field"><span>Role</span><Select value={f.role} onChange={set('role')}><option value="staff">Staff</option><option value="admin">Admin</option></Select></label>
         {err && <div className="alert alert-error span-all" role="alert">{err}</div>}
         <button hidden />
@@ -88,14 +88,14 @@ function ResetPassword({ user, onClose, onSaved }) {
   const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   async function save(e) {
     e?.preventDefault(); setErr('');
-    if (pw.length < 8) return setErr('Password must be at least 8 characters.');
+    if (!pw) return setErr('Enter a password.');
     setBusy(true);
     try { await api(`/api/users/${user.id}`, { method: 'PUT', body: { password: pw } }); onSaved(); } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   }
   return (
     <Modal title={`Reset password – ${user.name}`} onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save} disabled={busy}>Set password</button></>}>
       <form onSubmit={save} style={{ display: 'grid', gap: 12 }}>
-        <label className="field"><span>New password (min. 8 characters)</span><input type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" /></label>
+        <label className="field"><span>New password</span><input type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" /></label>
         <p className="muted" style={{ margin: 0 }}>Share the new password with the user privately and ask them to change it after logging in.</p>
         {err && <div className="alert alert-error" role="alert">{err}</div>}
       </form>

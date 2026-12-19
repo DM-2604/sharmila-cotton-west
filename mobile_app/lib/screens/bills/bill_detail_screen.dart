@@ -13,6 +13,8 @@ import '../../services/settings_service.dart';
 import '../../services/share_service.dart';
 import '../../widgets/common.dart';
 import 'bill_form_screen.dart';
+import '../../core/i18n.dart';
+import '../../widgets/brand.dart';
 
 class BillDetailScreen extends StatefulWidget {
   final int billId;
@@ -68,25 +70,29 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     final hasEwb = _bill!.ewayStatus == 'generated';
     if (!await confirm(
       context,
-      'Cancel bill?',
-      'Bill ${_bill!.billNo} will be marked as cancelled. This cannot be undone from the app.'
-          '${hasEwb ? '\n\nThis bill has e-way bill ${_bill!.ewayBillNo}. Cancel it on ewaybillgst.gov.in as well (within 24 hours of generation).' : ''}',
-      ok: 'Cancel bill',
+      'Cancel bill?'.tr,
+      [
+        'Bill {no} will be marked as cancelled. This cannot be undone from the app.'.trf({'no': _bill!.billNo}),
+        if (hasEwb)
+          'This bill has e-way bill {no}. Cancel it on ewaybillgst.gov.in as well (within 24 hours of generation).'.tr
+              .trf({'no': _bill!.ewayBillNo}),
+      ].join('\n\n'),
+      ok: 'Cancel bill'.tr,
       destructive: true,
     )) {
       return;
     }
     if (!mounted) return;
-    final b = await runBusy(context, () => _bills.cancel(_bill!.id, ewbCancelled: hasEwb), success: 'Bill cancelled');
+    final b = await runBusy(context, () => _bills.cancel(_bill!.id, ewbCancelled: hasEwb), success: 'Bill cancelled'.tr);
     if (b != null) setState(() => _bill = b);
   }
 
   Future<void> _delete() async {
     if (!await confirm(
       context,
-      'Delete draft bill?',
-      'This removes the draft bill from the website.',
-      ok: 'Delete',
+      'Delete draft bill?'.tr,
+      'This removes the draft bill from the website.'.tr,
+      ok: 'Delete'.tr,
       destructive: true,
     )) {
       return;
@@ -95,12 +101,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     final ok = await runBusy(context, () async {
       await _bills.delete(_bill!.id);
       return true;
-    }, success: 'Bill deleted');
+    }, success: 'Bill deleted'.tr);
     if (ok == true && mounted) Navigator.pop(context);
   }
 
   Future<void> _setPayment(String s) async {
-    final b = await runBusy(context, () => _bills.setPayment(_bill!.id, s), success: 'Payment updated');
+    final b = await runBusy(context, () => _bills.setPayment(_bill!.id, s), success: 'Payment updated'.tr);
     if (b != null) setState(() => _bill = b);
   }
 
@@ -124,13 +130,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         context: context,
         builder: (c) => AlertDialog(
           icon: const Icon(Icons.check_circle, color: AppColors.leaf, size: 40),
-          title: const Text('E-way bill generated'),
+          title: Text('E-way bill generated'.tr),
           content: SelectableText(
             Fmt.ewb(r!.ewayBillNo),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.leaf),
           ),
-          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text('OK'.tr))],
         ),
       );
       _load();
@@ -144,7 +150,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
+      builder: (_) => const Center(child: BrandLoader(size: 84)),
     );
     try {
       return await task();
@@ -174,13 +180,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('E-way bill JSON ready', style: Theme.of(c).textTheme.titleLarge),
+            Text('E-way bill JSON ready'.tr, style: Theme.of(c).textTheme.titleLarge),
             const SizedBox(height: 6),
             Text(filename, style: const TextStyle(color: AppColors.muted)),
             const SizedBox(height: 14),
-            _step('1', 'Share or save the JSON file (Files, Drive, WhatsApp to yourself…).'),
-            _step('2', 'Open ewaybillgst.gov.in → e-Waybill → Generate Bulk, and upload the file.'),
-            _step('3', 'Enter the 12-digit EWB number the portal gives you below.'),
+            _step('1', 'Share or save the JSON file (Files, Drive, WhatsApp to yourself…).'.tr),
+            _step('2', 'Open ewaybillgst.gov.in → e-Waybill → Generate Bulk, and upload the file.'.tr),
+            _step('3', 'Enter the 12-digit EWB number the portal gives you below.'.tr),
             const SizedBox(height: 14),
             Row(
               children: [
@@ -188,7 +194,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   child: OutlinedButton.icon(
                     onPressed: () => ShareService.shareFile(file, mime: 'application/json', subject: filename),
                     icon: const Icon(Icons.share_outlined),
-                    label: const Text('Share / save JSON'),
+                    label: Text('Share / save JSON'.tr),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -199,7 +205,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       _enterEwayNo();
                     },
                     icon: const Icon(Icons.pin_outlined),
-                    label: const Text('Enter EWB no.'),
+                    label: Text('Enter EWB no.'.tr),
                   ),
                 ),
               ],
@@ -237,7 +243,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setD) => AlertDialog(
-          title: const Text('E-way bill number'),
+          title: Text('E-way bill number'.tr),
           content: Form(
             key: formKey,
             child: Column(
@@ -248,9 +254,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   autofocus: true,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(12)],
-                  decoration: const InputDecoration(labelText: '12-digit EWB no.', counterText: ''),
+                  decoration: InputDecoration(labelText: '12-digit EWB no.'.tr, counterText: ''),
                   maxLength: 12,
-                  validator: (v) => RegExp(r'^\d{12}$').hasMatch(v ?? '') ? null : 'Must be exactly 12 digits',
+                  validator: (v) => RegExp(r'^\d{12}$').hasMatch(v ?? '') ? null : 'Must be exactly 12 digits'.tr,
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
@@ -264,18 +270,18 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     if (d != null) setD(() => validUpto = d);
                   },
                   icon: const Icon(Icons.event),
-                  label: Text(validUpto == null ? 'Valid up to (optional)' : 'Valid up to ${Fmt.dateOf(validUpto!)}'),
+                  label: Text(validUpto == null ? 'Valid up to (optional)'.tr : 'Valid up to {date}'.trf({'date': Fmt.dateOf(validUpto!)})),
                 ),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Cancel'.tr)),
             FilledButton(
               onPressed: () {
                 if (formKey.currentState!.validate()) Navigator.pop(c, true);
               },
-              child: const Text('Save'),
+              child: Text('Save'.tr),
             ),
           ],
         ),
@@ -290,7 +296,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         date: Fmt.isoDate(DateTime.now()),
         validUpto: validUpto == null ? null : Fmt.isoDate(validUpto!),
       ),
-      success: 'E-way bill number saved',
+      success: 'E-way bill number saved'.tr,
     );
     if (b != null) setState(() => _bill = b);
   }
@@ -299,7 +305,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     context: context,
     builder: (c) => AlertDialog(
       icon: const Icon(Icons.error_outline, color: AppColors.rose, size: 36),
-      title: const Text('Fix these before the e-way bill'),
+      title: Text('Fix these before the e-way bill'.tr),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -327,9 +333,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               Navigator.pop(c);
               _edit();
             },
-            child: const Text('Edit bill'),
+            child: Text('Edit bill'.tr),
           ),
-        FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
+        FilledButton(onPressed: () => Navigator.pop(c), child: Text('OK'.tr)),
       ],
     ),
   );
@@ -342,14 +348,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Back',
+          tooltip: 'Back'.tr,
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.maybePop(context),
         ),
-        title: Text(b?.billNo ?? 'Bill'),
+        title: Text(b?.billNo ?? 'Bill'.tr),
         actions: [
           if (b != null) ...[
-            IconButton(tooltip: 'Share PDF', onPressed: _sharePdf, icon: const Icon(Icons.share_outlined)),
+            IconButton(tooltip: 'Share PDF'.tr, onPressed: _sharePdf, icon: const Icon(Icons.share_outlined)),
             PopupMenuButton<String>(
               onSelected: (v) {
                 switch (v) {
@@ -368,13 +374,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 }
               },
               itemBuilder: (_) => [
-                const PopupMenuItem(value: 'print', child: Text('Print')),
-                if (b.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit bill')),
-                if (!b.isCancelled) const PopupMenuItem(value: 'cancel', child: Text('Cancel bill')),
-                if (isAdmin && b.status == 'draft') const PopupMenuItem(value: 'delete', child: Text('Delete draft')),
+                PopupMenuItem(value: 'print', child: Text('Print'.tr)),
+                if (b.canEdit) PopupMenuItem(value: 'edit', child: Text('Edit bill'.tr)),
+                if (!b.isCancelled) PopupMenuItem(value: 'cancel', child: Text('Cancel bill'.tr)),
+                if (isAdmin && b.status == 'draft') PopupMenuItem(value: 'delete', child: Text('Delete draft'.tr)),
                 if (b.ewayStatus == 'json_exported') ...[
-                  const PopupMenuItem(value: 'json', child: Text('Download e-way JSON again')),
-                  const PopupMenuItem(value: 'ewbno', child: Text('Enter EWB number')),
+                  PopupMenuItem(value: 'json', child: Text('Download e-way JSON again'.tr)),
+                  PopupMenuItem(value: 'ewbno', child: Text('Enter EWB number'.tr)),
                 ],
               ],
             ),
@@ -404,7 +410,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _sharePdf,
                   icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('Share PDF'),
+                  label: Text('Share PDF'.tr),
                 ),
               )
             else
@@ -412,7 +418,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               OutlinedButton(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(54, 50), padding: EdgeInsets.zero),
                 onPressed: _print,
-                child: const Tooltip(message: 'Print bill', child: Icon(Icons.print_outlined)),
+                child: Tooltip(message: 'Print bill'.tr, child: const Icon(Icons.print_outlined)),
               ),
             const SizedBox(width: 10),
             Expanded(
@@ -421,12 +427,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       style: FilledButton.styleFrom(backgroundColor: AppColors.leaf),
                       onPressed: _print,
                       icon: const Icon(Icons.print_outlined),
-                      label: const Text('Print'),
+                      label: Text('Print'.tr),
                     )
                   : FilledButton.icon(
                       onPressed: b.status == 'final' ? _createEway : null,
                       icon: const Icon(Icons.local_shipping_outlined),
-                      label: const Text('Create E-Way Bill'),
+                      label: Text('Create E-Way Bill'.tr),
                     ),
             ),
           ],
@@ -461,7 +467,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      b.hasTax ? 'TAX INVOICE' : 'INVOICE',
+                      b.hasTax ? 'TAX INVOICE'.tr : 'INVOICE'.tr,
                       style: const TextStyle(color: Colors.white, letterSpacing: 2, fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -488,8 +494,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   _onDark(StatusBadge.status(b.status)),
                   if (!b.isCancelled) _onDark(StatusBadge.payment(b.paymentStatus)),
                   if (eway != null) _onDark(eway),
-                  if (b.taxManual) _onDark(const StatusBadge('Manual tax', AppColors.sand)),
-                  if (b.source == 'app') _onDark(const StatusBadge('Made in app', AppColors.forest, icon: Icons.phone_android)),
+                  if (b.taxManual) _onDark(StatusBadge('Manual tax'.tr, AppColors.sand)),
+                  if (b.source == 'app') _onDark(StatusBadge('Made in app'.tr, AppColors.forest, icon: Icons.phone_android)),
                 ],
               ),
             ],
@@ -497,23 +503,23 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         ),
         if (!b.isCancelled) ...[const SizedBox(height: 12), _paymentChips(b)],
         if (b.ewayGenerated || b.ewayStatus == 'json_exported') ...[
-          const SectionTitle('E-way bill'),
+          SectionTitle('E-way bill'.tr),
           Panel(
             color: b.ewayGenerated ? AppColors.mist : AppColors.sandLight,
             child: b.ewayGenerated
                 ? Column(
                     children: [
-                      InfoRow('EWB no.', Fmt.ewb(b.ewayBillNo), strong: true, color: AppColors.leaf),
-                      if (b.ewayBillDate.isNotEmpty) InfoRow('Date', Fmt.date(b.ewayBillDate)),
-                      if (b.ewayValidUpto.isNotEmpty) InfoRow('Valid up to', Fmt.date(b.ewayValidUpto)),
+                      InfoRow('EWB no.'.tr, Fmt.ewb(b.ewayBillNo), strong: true, color: AppColors.leaf),
+                      if (b.ewayBillDate.isNotEmpty) InfoRow('Date'.tr, Fmt.date(b.ewayBillDate)),
+                      if (b.ewayValidUpto.isNotEmpty) InfoRow('Valid up to'.tr, Fmt.date(b.ewayValidUpto)),
                     ],
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'JSON exported — waiting for the EWB number from the portal.',
-                        style: TextStyle(color: AppColors.forest, fontWeight: FontWeight.w600),
+                      Text(
+                        'JSON exported — waiting for the EWB number from the portal.'.tr,
+                        style: const TextStyle(color: AppColors.forest, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -521,13 +527,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                           TextButton.icon(
                             onPressed: _redownloadJson,
                             icon: const Icon(Icons.download),
-                            label: const Text('JSON again'),
+                            label: Text('JSON again'.tr),
                           ),
                           const Spacer(),
                           FilledButton.tonalIcon(
                             onPressed: _enterEwayNo,
                             icon: const Icon(Icons.pin_outlined),
-                            label: const Text('Enter EWB no.'),
+                            label: Text('Enter EWB no.'.tr),
                           ),
                         ],
                       ),
@@ -535,7 +541,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   ),
           ),
         ],
-        const SectionTitle('Customer'),
+        SectionTitle('Customer'.tr),
         Panel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -553,12 +559,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 style: const TextStyle(color: AppColors.muted),
               ),
               if (b.partyGstin.isNotEmpty) Text('GSTIN: ${b.partyGstin}', style: const TextStyle(fontWeight: FontWeight.w600)),
-              if (b.partyPhone.isNotEmpty) Text('Ph: ${b.partyPhone}'),
+              if (b.partyPhone.isNotEmpty) Text('Ph: {v}'.trf({'v': b.partyPhone})),
               if (b.shipTo.isNotEmpty) ...[
                 const Divider(height: 18),
-                const Text(
-                  'SHIP TO',
-                  style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: AppColors.sage, fontWeight: FontWeight.w800),
+                Text(
+                  'SHIP TO'.tr,
+                  style: const TextStyle(fontSize: 11, letterSpacing: 1.2, color: AppColors.sage, fontWeight: FontWeight.w800),
                 ),
                 Text(b.shipTo),
                 Text(
@@ -569,7 +575,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             ],
           ),
         ),
-        const SectionTitle('Items'),
+        SectionTitle('Items'.tr),
         Panel(
           padding: EdgeInsets.zero,
           child: Column(
@@ -616,39 +622,39 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             ],
           ),
         ),
-        SectionTitle('Totals', trailing: b.taxManual && b.hasTax ? const Pill('Manual GST', icon: Icons.edit_outlined) : null),
+        SectionTitle('Totals'.tr, trailing: b.taxManual && b.hasTax ? Pill('Manual GST'.tr, icon: Icons.edit_outlined) : null),
         Panel(
           child: Column(
             children: [
-              InfoRow('Sub total', Fmt.money(b.subtotal)),
-              if (b.discount > 0) InfoRow('Discount', '− ${Fmt.money(b.discount)}'),
-              if (b.freight > 0) InfoRow('Freight', Fmt.money(b.freight)),
-              InfoRow(b.hasTax ? 'Taxable value' : 'Net value', Fmt.money(b.taxableValue), strong: true),
+              InfoRow('Sub total'.tr, Fmt.money(b.subtotal)),
+              if (b.discount > 0) InfoRow('Discount'.tr, '− ${Fmt.money(b.discount)}'),
+              if (b.freight > 0) InfoRow('Freight'.tr, Fmt.money(b.freight)),
+              InfoRow(b.hasTax ? 'Taxable value'.tr : 'Net value'.tr, Fmt.money(b.taxableValue), strong: true),
               if (b.cgst > 0) InfoRow(head('CGST', b.cgst, single == null ? null : single / 2), Fmt.money(b.cgst)),
               if (b.sgst > 0) InfoRow(head('SGST', b.sgst, single == null ? null : single / 2), Fmt.money(b.sgst)),
               if (b.igst > 0) InfoRow(head('IGST', b.igst, single), Fmt.money(b.igst)),
-              if (b.hasTax) InfoRow('Effective GST', '${Fmt.rate(effectiveGstRate(b.tax, b.taxableValue))}%'),
-              if (b.roundOff != 0) InfoRow('Round off', Fmt.signed(b.roundOff)),
+              if (b.hasTax) InfoRow('Effective GST'.tr, '${Fmt.rate(effectiveGstRate(b.tax, b.taxableValue))}%'),
+              if (b.roundOff != 0) InfoRow('Round off'.tr, Fmt.signed(b.roundOff)),
               const Divider(height: 20),
-              InfoRow('Grand total', Fmt.money(b.total), strong: true, color: AppColors.sage),
+              InfoRow('Grand total'.tr, Fmt.money(b.total), strong: true, color: AppColors.sage),
             ],
           ),
         ),
-        const SectionTitle('Transport'),
+        SectionTitle('Transport'.tr),
         Panel(
           child: Column(
             children: [
-              InfoRow('Vehicle no.', b.vehicleNo),
-              InfoRow('Transporter', b.transporterName),
-              if (b.transporterId.isNotEmpty) InfoRow('Transporter ID', b.transporterId),
-              InfoRow('Mode', transportModes[b.transportMode] ?? 'Road'),
-              if (b.distanceKm > 0) InfoRow('Distance', '${b.distanceKm} km'),
-              InfoRow('LR no.', [b.lrNo, Fmt.date(b.lrDate)].where((e) => e.isNotEmpty).join(' · ')),
-              InfoRow('Place of supply', stateLabel(pos)),
+              InfoRow('Vehicle no.'.tr, b.vehicleNo),
+              InfoRow('Transporter'.tr, b.transporterName),
+              if (b.transporterId.isNotEmpty) InfoRow('Transporter ID'.tr, b.transporterId),
+              InfoRow('Mode'.tr, transportModes[b.transportMode] ?? 'Road'.tr),
+              if (b.distanceKm > 0) InfoRow('Distance'.tr, '{n} km'.trf({'n': b.distanceKm})),
+              InfoRow('LR no.'.tr, [b.lrNo, Fmt.date(b.lrDate)].where((e) => e.isNotEmpty).join(' · ')),
+              InfoRow('Place of supply'.tr, stateLabel(pos)),
             ],
           ),
         ),
-        if (b.notes.isNotEmpty) ...[const SectionTitle('Notes'), Panel(child: Text(b.notes))],
+        if (b.notes.isNotEmpty) ...[SectionTitle('Notes'.tr), Panel(child: Text(b.notes))],
       ],
     );
   }
@@ -661,7 +667,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   /// Payment status as one segmented control; fits a 360dp phone.
   Widget _paymentChips(Bill b) => Row(
     children: [
-      const Text('Payment', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
+      Text('Payment'.tr, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
       const SizedBox(width: 12),
       Expanded(
         child: SegmentedButton<String>(
@@ -679,10 +685,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               fontSize: 13,
             ),
           ),
-          segments: const [
-            ButtonSegment(value: 'unpaid', label: Text('Unpaid')),
-            ButtonSegment(value: 'partial', label: Text('Part paid')),
-            ButtonSegment(value: 'paid', label: Text('Paid')),
+          segments: [
+            ButtonSegment(value: 'unpaid', label: Text('Unpaid'.tr)),
+            ButtonSegment(value: 'partial', label: Text('Part paid'.tr)),
+            ButtonSegment(value: 'paid', label: Text('Paid'.tr)),
           ],
           selected: {b.paymentStatus},
           onSelectionChanged: (v) {

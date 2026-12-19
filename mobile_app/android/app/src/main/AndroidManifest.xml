@@ -3,9 +3,10 @@
          cleartext http:// for local development is enabled in src/debug and src/profile. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="SCW Billing"
+        android:label="Sharmila Cotton West"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
         <activity
             android:name=".MainActivity"
             android:exported="true"

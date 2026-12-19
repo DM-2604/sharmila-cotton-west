@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/api_client.dart';
 import 'core/config.dart';
+import 'core/i18n.dart';
 import 'core/theme.dart';
 import 'screens/home/home_shell.dart';
 import 'screens/login/login_screen.dart';
@@ -26,6 +27,7 @@ final navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('en_IN');
+  await initializeDateFormatting('gu');
   Intl.defaultLocale = 'en_IN';
   final prefs = await SharedPreferences.getInstance();
   runApp(buildApp(prefs));
@@ -33,6 +35,7 @@ Future<void> main() async {
 
 /// The app with all services. [client] lets tests inject a mock HTTP client.
 Widget buildApp(SharedPreferences prefs, {http.Client? client}) {
+  AppLang.instance.load(prefs);
   final config = AppConfig(prefs);
   final api = ApiClient(config, client: client);
   final auth = AuthService(api, prefs);
@@ -54,17 +57,40 @@ Widget buildApp(SharedPreferences prefs, {http.Client? client}) {
   );
 }
 
-class ScwApp extends StatelessWidget {
+class ScwApp extends StatefulWidget {
   const ScwApp({super.key});
+  @override
+  State<ScwApp> createState() => _ScwAppState();
+}
+
+class _ScwAppState extends State<ScwApp> {
+  @override
+  void initState() {
+    super.initState();
+    AppLang.instance.addListener(_onLanguage);
+  }
+
+  @override
+  void dispose() {
+    AppLang.instance.removeListener(_onLanguage);
+    super.dispose();
+  }
+
+  // New language: rebuild every screen (state and navigation are kept).
+  void _onLanguage() {
+    if (!mounted) return;
+    setState(() {});
+    rebuildAll(context);
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'SCW Billing',
+        title: 'Sharmila Cotton West',
         debugShowCheckedModeBanner: false,
         navigatorKey: navigatorKey,
         theme: AppTheme.light(),
-        locale: const Locale('en', 'IN'),
-        supportedLocales: const [Locale('en', 'IN'), Locale('en', 'GB')],
+        locale: AppLang.instance.locale,
+        supportedLocales: const [Locale('en', 'IN'), Locale('gu', 'IN'), Locale('en', 'GB')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: const RootGate(),
       );
@@ -85,7 +111,7 @@ class _RootGateState extends State<RootGate> {
   void initState() {
     super.initState();
     final auth = context.read<AuthService>();
-    Future.wait([Future<void>.microtask(auth.init), Future<void>.delayed(const Duration(milliseconds: 1400))])
+    Future.wait([Future<void>.microtask(auth.init), Future<void>.delayed(const Duration(milliseconds: 500))])
         .then((_) => mounted ? setState(() => _splashDone = true) : null);
   }
 

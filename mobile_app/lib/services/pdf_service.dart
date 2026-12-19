@@ -22,7 +22,11 @@ class BillPdfFonts {
   final pw.Font italic;
   final pw.Font heading;
 
+  /// Meldi Maa logo printed above the company name (null = no logo).
+  final pw.ImageProvider? logo;
+
   BillPdfFonts({
+    this.logo,
     required this.regular,
     required this.medium,
     required this.semiBold,
@@ -40,8 +44,11 @@ class BillPdfFonts {
     'heading': 'PlusJakartaSans-ExtraBold.ttf',
   };
 
-  /// Builds the font set from raw bytes keyed like [files].
-  factory BillPdfFonts.fromBytes(Map<String, ByteData> b) => BillPdfFonts(
+  static const logoAsset = 'assets/branding/meldi_ma_logo_pdf.png';
+
+  /// Builds the font set from raw bytes keyed like [files], plus the optional logo PNG.
+  factory BillPdfFonts.fromBytes(Map<String, ByteData> b, {Uint8List? logo}) => BillPdfFonts(
+        logo: logo == null ? null : pw.MemoryImage(logo),
         regular: pw.Font.ttf(b['regular']!),
         medium: pw.Font.ttf(b['medium']!),
         semiBold: pw.Font.ttf(b['semiBold']!),
@@ -58,7 +65,8 @@ class BillPdfFonts {
     for (final e in files.entries) {
       bytes[e.key] = await rootBundle.load('assets/fonts/${e.value}');
     }
-    return _cache = BillPdfFonts.fromBytes(bytes);
+    final logo = await rootBundle.load(logoAsset);
+    return _cache = BillPdfFonts.fromBytes(bytes, logo: logo.buffer.asUint8List(logo.offsetInBytes, logo.lengthInBytes));
   }
 }
 
@@ -84,12 +92,12 @@ class _C {
   static const rose = PdfColor.fromInt(0xFFC81E1E);
 }
 
-/// Copy captions, in print order. Settings → `bill_copies` (1–3, default 3) decides how many are printed.
+/// Copy captions, in print order. Settings → `bill_copies` (1–3, default 1 = Original only) decides how many are printed.
 const copyLabels = ['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR TRANSPORTER', 'TRIPLICATE FOR SUPPLIER'];
 
 int billCopies(Map<String, String> s) {
   final n = int.tryParse((s['bill_copies'] ?? '').trim());
-  return n != null && n >= 1 && n <= 3 ? n : 3;
+  return n != null && n >= 1 && n <= 3 ? n : 1;
 }
 
 /// PAN is characters 3–12 of a valid GSTIN.
@@ -117,15 +125,19 @@ List<String> termLines(String t) => t
 /// Gujarati: every string containing Gujarati is shaped by Flutter's text engine and embedded as
 /// an image (see text_raster.dart). The layout is built twice: pass 1 collects the Gujarati
 /// strings the layout needs, they are rasterised, and pass 2 produces the final document.
+final _rasterCache = <String, RasterText>{};
+
 Future<Uint8List> buildBillPdf(Bill bill, Map<String, String> settings, BillPdfFonts fonts, {int? copies}) async {
-  final raster = <String, RasterText>{};
+  // Gujarati images already drawn for earlier bills (company name, terms, customers…) are reused.
+  final raster = _rasterCache;
+  if (raster.length > 800) raster.clear(); // keep memory bounded
   final pending = <String, RasterRequest>{};
 
   Future<Uint8List> pass() {
     final doc = pw.Document(
       title: bill.billNo,
       author: settings['company_name'] ?? 'SHARMILA COTTON WEST',
-      creator: 'SCW Billing',
+      creator: 'Sharmila Cotton West',
     );
     final theme = pw.ThemeData.withFont(base: fonts.regular, bold: fonts.bold, italic: fonts.italic)
         .copyWith(defaultTextStyle: pw.TextStyle(font: fonts.regular, fontSize: 7.6, color: _C.ink));
@@ -141,7 +153,8 @@ Future<Uint8List> buildBillPdf(Bill bill, Map<String, String> settings, BillPdfF
             margin: const pw.EdgeInsets.fromLTRB(8 * PdfPageFormat.mm, 7 * PdfPageFormat.mm, 8 * PdfPageFormat.mm, 8 * PdfPageFormat.mm),
             buildForeground: b.stamp,
           ),
-          build: (ctx) => b.page(copyLabels[c], chunks[p], p, chunks.length),
+          // With a single copy there is nothing to tell apart, so no copy caption is printed.
+          build: (ctx) => b.page(n == 1 ? '' : copyLabels[c], chunks[p], p, chunks.length),
         ));
       }
     }
@@ -150,8 +163,10 @@ Future<Uint8List> buildBillPdf(Bill bill, Map<String, String> settings, BillPdfF
 
   final first = await pass();
   if (pending.isEmpty) return first;
+  final drawn = await Future.wait(pending.values.map(rasterise));
+  var k = 0;
   for (final r in pending.values) {
-    raster[r.key] = await rasterise(r);
+    raster[r.key] = drawn[k++];
   }
   pending.clear();
   return pass();
@@ -174,6 +189,7 @@ class _BillPdf {
   _BillPdf(this.bill, this.s, this.f, this.raster, this.pending);
 
   static const mm = PdfPageFormat.mm;
+  static const _logoH = 15 * mm; // Meldi Maa logo above the company name
   static const _hair = pw.BorderSide(color: _C.line, width: 0.75);
 
   // Item column widths (mm); the description takes the rest.
@@ -183,6 +199,12 @@ class _BillPdf {
   String v(String k) => (s[k] ?? '').trim();
   bool real(String x) => x.isNotEmpty && !_isPlaceholder(x);
   String get company => real(v('company_name')) ? v('company_name') : 'SHARMILA COTTON WEST';
+
+  /// Numbers printed on bills: Settings → "Phone numbers on bills" (comma separated), else the main phone.
+  List<String> get _phones {
+    final list = (real(v('bill_phones')) ? v('bill_phones') : v('phone')).split(RegExp(r'[,/;\n]'));
+    return list.map((e) => e.trim()).where((e) => e.isNotEmpty && real(e)).map(formatPhone).toList();
+  }
 
   pw.TextStyle st({double size = 7.6, pw.Font? font, PdfColor color = _C.ink, double? height}) =>
       pw.TextStyle(font: font ?? f.regular, fontSize: size, color: color, lineSpacing: height);
@@ -242,7 +264,8 @@ class _BillPdf {
   /// Items per page: everything fits on one page when the rows need ≤ 100 mm; otherwise pages of
   /// ~150 mm of rows (no totals on them) and a last page with the totals.
   List<_Chunk> itemChunks() {
-    const last = 100 * mm, other = 150 * mm;
+    final logoH = (f.logo == null ? 0.0 : _logoH + 1 * mm) + (real(v('bill_header')) ? 3.6 * mm : 0);
+    final last = 100 * mm - logoH, other = 150 * mm - logoH;
     final items = bill.items;
     final total = items.fold<double>(0, (a, e) => a + rowH(e));
     if (total <= last) return [_Chunk(0, items)];
@@ -255,7 +278,8 @@ class _BillPdf {
         break;
       }
       var h = 0.0, j = i;
-      while (j < items.length && h + rowH(items[j]) <= other) {
+      // Stop one row short of the end: the last page (with the totals) must never be a full-height page.
+      while (j < items.length - 1 && h + rowH(items[j]) <= other) {
         h += rowH(items[j]);
         j++;
       }
@@ -274,7 +298,10 @@ class _BillPdf {
         padding: const pw.EdgeInsets.only(left: 1 * mm, right: 1 * mm, bottom: 2 * mm),
         child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
           pw.Expanded(child: count > 1 ? pw.Text('Page ${index + 1} of $count', style: st(size: 6.6, color: _C.muted)) : pw.SizedBox()),
-          pw.Text(bill.hasTax ? 'TAX INVOICE' : 'INVOICE', style: st(size: 9.6, font: f.bold)),
+          pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
+            if (real(v('bill_header'))) txt(v('bill_header'), size: 7.4, weight: 700, maxWidth: 90 * mm, center: true),
+            pw.Text(bill.hasTax ? 'TAX INVOICE' : 'INVOICE', style: st(size: 9.6, font: f.bold)),
+          ]),
           pw.Expanded(child: pw.Text(copy, style: st(size: 6.6, font: f.bold), textAlign: pw.TextAlign.right)),
         ]),
       ),
@@ -307,7 +334,7 @@ class _BillPdf {
 
   // ---------- seller (from Settings) ----------
   pw.Widget seller() {
-    final lines = v('address').split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    final lines = v('address').split('\n').map((l) => l.trim().replaceAll(RegExp(r'[,\s]+$'), '')).where((l) => l.isNotEmpty).toList();
     final pin = v('pincode');
     if (pin.isNotEmpty && !lines.join(' ').contains(pin)) {
       if (lines.isEmpty) {
@@ -317,26 +344,49 @@ class _BillPdf {
       }
     }
     final coState = v('state').isNotEmpty ? v('state') : stateName(v('state_code'));
-    final phone = real(v('phone')) ? formatPhone(v('phone')) : '';
+    final phones = _phones;
     final pan = real(v('pan')) ? v('pan') : panFromGstin(v('gstin'));
-    final c = st(size: 8.2);
+    final c = st(size: 7.6);
+    final k = st(size: 7.6, font: f.bold);
+    const sideW = 47 * mm;
+    // Like the printed bill book: tax IDs on the left, mobile numbers on the right, name and address in the centre.
+    final left = pw.SizedBox(
+      width: sideW,
+      child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Row(children: [pw.Text('GSTIN : ', style: k), val(v('gstin').isEmpty ? '[GSTIN]' : v('gstin'), bold: true, size: 7.6)]),
+        if (pan.trim().isNotEmpty) pw.Text('PAN NO : $pan', style: k),
+        pw.Text('STATE : $coState (${v('state_code')})', style: c),
+        if (real(v('email'))) pw.Text(v('email'), style: c),
+      ]),
+    );
+    final right = pw.SizedBox(
+      width: sideW,
+      child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+        for (var i = 0; i < phones.length; i++)
+          pw.Row(mainAxisSize: pw.MainAxisSize.min, children: [
+            pw.Text(i == 0 ? 'Mo. ' : '', style: k),
+            pw.Text(phones[i].replaceFirst('+91 ', ''), style: k),
+          ]),
+      ]),
+    );
     return pw.Padding(
-      padding: const pw.EdgeInsets.fromLTRB(6 * mm, 2.5 * mm, 6 * mm, 3 * mm),
-      child: pw.Column(children: [
-        pw.Text(company.toUpperCase(), style: st(size: 15, font: f.heading), textAlign: pw.TextAlign.center),
-        if (lang != BillLanguage.en && real(v('company_name_gu')))
-          txt(v('company_name_gu'), size: 10, weight: 600, maxWidth: 150 * mm, center: true),
-        pw.SizedBox(height: 0.8 * mm),
-        for (final l in lines) txt('$l,', size: 8.2, maxWidth: 170 * mm, center: true),
-        pw.Text('PHONE : $phone', style: c),
-        pw.Text('STATE : $coState  STATE CODE : ${v('state_code')}', style: c),
-        if (real(v('email'))) pw.Text('EMAIL : ${v('email')}', style: c),
-        pw.SizedBox(height: 0.5 * mm),
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.center, children: [
-          pw.Text('GST NO : ', style: st(size: 8.2, font: f.bold)),
-          val(v('gstin').isEmpty ? '[GSTIN]' : v('gstin'), bold: true, size: 8.2),
-          pw.Text('  PAN NO : $pan', style: st(size: 8.2, font: f.bold)),
-        ]),
+      padding: const pw.EdgeInsets.fromLTRB(4 * mm, 2.5 * mm, 4 * mm, 2.5 * mm),
+      child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        left,
+        pw.Expanded(
+          child: pw.Column(children: [
+            if (f.logo != null) ...[
+              pw.Image(f.logo!, height: _logoH, fit: pw.BoxFit.contain),
+              pw.SizedBox(height: 0.8 * mm),
+            ],
+            pw.Text(company.toUpperCase(), style: st(size: 15, font: f.heading), textAlign: pw.TextAlign.center),
+            if (lang != BillLanguage.en && real(v('company_name_gu')))
+              txt(v('company_name_gu'), size: 10, weight: 600, maxWidth: 95 * mm, center: true),
+            pw.SizedBox(height: 0.6 * mm),
+            for (var i = 0; i < lines.length; i++) txt(i < lines.length - 1 ? '${lines[i]},' : lines[i], size: 8, maxWidth: 98 * mm, center: true),
+          ]),
+        ),
+        right,
       ]),
     );
   }
@@ -386,7 +436,7 @@ class _BillPdf {
         kv('PHONE', pw.Text(phone.isNotEmpty && !_isMobile(phone) ? phone : '', style: st(size: 7.2))),
         kv('MOBILE', pw.Text(_isMobile(phone) ? formatPhone(phone) : '', style: st(size: 7.2))),
         kv('GST NO', pw.Text(bill.partyGstin, style: st(size: 7.2))),
-        kv('PAN NO', pw.Text(panFromGstin(bill.partyGstin), style: st(size: 7.2))),
+        if (panFromGstin(bill.partyGstin).isNotEmpty) kv('PAN NO', pw.Text(panFromGstin(bill.partyGstin), style: st(size: 7.2))),
       ]),
     );
 
@@ -416,10 +466,8 @@ class _BillPdf {
         padding: const pw.EdgeInsets.symmetric(horizontal: 2 * mm, vertical: 1.4 * mm),
         decoration: const pw.BoxDecoration(border: pw.Border(bottom: _hair)),
         child: pw.Column(children: [
-          noRow('BILL NO', bill.billNo, big: true, dtKey: 'DT', dt: Fmt.date(bill.billDate)),
-          noRow('CHALLAN NO', '', dtKey: 'DT'),
-          noRow('PO NO', ''),
-          noRow('PO DT', ''),
+          noRow('BILL NO', bill.billNo, big: true),
+          noRow('BILL DATE', Fmt.date(bill.billDate)),
         ]),
       ),
       pw.Padding(
@@ -744,7 +792,7 @@ class _BillPdf {
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
           pw.Text('For, ${company.toUpperCase()}', style: st(size: 7, font: f.bold), textAlign: pw.TextAlign.right),
-          pw.Text('Authorized Signatory', style: st(size: 7, font: f.bold)),
+          pw.Text(real(v('signatory')) ? v('signatory').toUpperCase() : 'Authorized Signatory', style: st(size: 7, font: f.bold)),
         ],
       ),
     );

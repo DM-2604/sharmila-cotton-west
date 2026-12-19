@@ -9,7 +9,7 @@ import { biLabel } from '../../lib/text.js';
 import { useToast } from '../../components/Toast.jsx';
 import { StatusBadge, PayBadge, EwbBadge, isLocked, openPath } from './badges.jsx';
 import { usePortalTitle } from './PortalLayout.jsx';
-import { Avatar, Empty, PageHead, SearchInput } from './ui.jsx';
+import { Avatar, Empty, PageHead, SearchInput, Loading } from './ui.jsx';
 import Select from '../../components/Select.jsx';
 
 const partyLabel = p => biLabel(p.name_gu, p.name);
@@ -191,7 +191,7 @@ export default function Bills() {
               <th>Status</th><th className="num">Actions</th>
             </tr></thead>
             <tbody>
-              {loading && !items.length ? <tr><td colSpan={8}><div className="spinner" /></td></tr>
+              {loading && !items.length ? <tr><td colSpan={8}><Loading inline /></td></tr>
                 : !items.length ? <tr><td colSpan={8}><Empty icon="search" title={anyFilter ? 'No bills match these filters' : 'No bills yet'}
                     action={anyFilter ? <button className="btn btn-ghost btn-sm" onClick={() => setSp({})}>Clear filters</button> : <Link className="btn btn-primary btn-sm" to="/portal/bills/new"><Icon name="plus" size={16} /> New bill</Link>}>
                     {anyFilter ? 'Try another date range or remove a filter.' : 'Create your first bill to see it here.'}</Empty></td></tr>
@@ -221,7 +221,7 @@ export default function Bills() {
         </div>
 
         <div className="bill-cards">
-          {loading && !items.length ? <div className="spinner" />
+          {loading && !items.length ? <Loading inline />
             : !items.length ? <Empty icon="search" title={anyFilter ? 'No bills match' : 'No bills yet'} compact
                 action={anyFilter ? <button className="btn btn-ghost btn-sm" onClick={() => setSp({})}>Clear filters</button> : null}>{anyFilter ? 'Try another date range.' : 'Create your first bill.'}</Empty>
             : items.map((b, i) => (

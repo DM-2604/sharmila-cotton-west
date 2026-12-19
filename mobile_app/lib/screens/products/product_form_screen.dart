@@ -12,6 +12,7 @@ import '../../services/products_service.dart';
 import '../../widgets/bilingual_name_fields.dart';
 import '../../widgets/common.dart';
 import '../../widgets/image_upload.dart';
+import '../../core/i18n.dart';
 
 /// Add/edit product. Pops with the saved [Product].
 class ProductFormScreen extends StatefulWidget {
@@ -64,7 +65,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             sortOrder: parseNum(_sort.text).round(),
           ));
       if (mounted) {
-        showSnack(context, 'Product saved');
+        showSnack(context, 'Product saved'.tr);
         Navigator.pop(context, saved);
       }
     } catch (e) {
@@ -75,8 +76,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, 'Delete product?', '"${p!.label}" will be removed. Old bills keep their item text.',
-        ok: 'Delete', destructive: true)) {
+    if (!await confirm(context, 'Delete product?'.tr, '"{name}" will be removed. Old bills keep their item text.'.trf({'name': p!.label}),
+        ok: 'Delete'.tr, destructive: true)) {
       return;
     }
     if (!mounted) return;
@@ -84,7 +85,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final ok = await runBusy(context, () async {
       await svc.delete(p!.id!);
       return true;
-    }, success: 'Product deleted');
+    }, success: 'Product deleted'.tr);
     if (ok == true && mounted) Navigator.pop(context, p);
   }
 
@@ -93,7 +94,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final config = context.watch<AppConfig>();
     return Scaffold(
       appBar: AppBar(
-        title: Text(p == null ? 'New product' : 'Edit product'),
+        title: Text(p == null ? 'New product'.tr : 'Edit product'.tr),
         actions: [if (p?.id != null) IconButton(onPressed: _delete, icon: const Icon(Icons.delete_outline))],
       ),
       body: Form(
@@ -118,31 +119,31 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     if (_image.isNotEmpty)
                       IconButton.filledTonal(onPressed: () => setState(() => _image = ''), icon: const Icon(Icons.delete_outline)),
                     const SizedBox(width: 6),
-                    const Chip(avatar: Icon(Icons.photo_camera, size: 16), label: Text('Photo')),
+                    Chip(avatar: const Icon(Icons.photo_camera, size: 16), label: Text('Photo'.tr)),
                   ]),
                 ),
               ]),
             ),
           ),
-          const SectionTitle('Name'),
+          SectionTitle('Name'.tr),
           BilingualNameFields(en: _name, gu: _nameGu, kind: 'product'),
           const SizedBox(height: 12),
-          TextFormField(controller: _category, decoration: const InputDecoration(labelText: 'Category (e.g. Waste, Lint)')),
-          const SectionTitle('Billing'),
+          TextFormField(controller: _category, decoration: InputDecoration(labelText: 'Category (e.g. Waste, Lint)'.tr)),
+          SectionTitle('Billing'.tr),
           Row(children: [
             Expanded(
               child: TextFormField(
                 controller: _rate,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                decoration: const InputDecoration(labelText: 'Rate (₹)'),
+                decoration: InputDecoration(labelText: 'Rate (₹)'.tr),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: DropdownButtonFormField<String>(
                 initialValue: productUnits.contains(_unit) ? _unit : 'KGS',
-                decoration: const InputDecoration(labelText: 'Unit'),
+                decoration: InputDecoration(labelText: 'Unit'.tr),
                 items: [for (final u in productUnits) DropdownMenuItem(value: u, child: Text(u))],
                 onChanged: (v) => setState(() => _unit = v ?? 'KGS'),
               ),
@@ -155,7 +156,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 controller: _hsn,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
-                decoration: const InputDecoration(labelText: 'HSN code', helperText: 'Needed for e-way bills'),
+                decoration: InputDecoration(labelText: 'HSN code'.tr, helperText: 'Needed for e-way bills'.tr),
               ),
             ),
             const SizedBox(width: 10),
@@ -164,7 +165,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 controller: _gst,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                decoration: const InputDecoration(labelText: 'GST %', helperText: '0 if not charged'),
+                decoration: InputDecoration(labelText: 'GST %'.tr, helperText: '0 if not charged'.tr),
                 validator: (v) {
                   final n = parseNum(v);
                   return n < 0 || n > 28 ? '0 – 28' : null;
@@ -172,12 +173,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               ),
             ),
           ]),
-          const SectionTitle('Website'),
-          TextFormField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'Description (shown on website)')),
+          SectionTitle('Website'.tr),
+          TextFormField(controller: _desc, maxLines: 3, decoration: InputDecoration(labelText: 'Description (shown on website)'.tr)),
           const SizedBox(height: 6),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Show on website'),
+            title: Text('Show on website'.tr),
             value: _visible,
             activeThumbColor: AppColors.sand,
             onChanged: (v) => setState(() => _visible = v),
@@ -185,13 +186,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           TextFormField(
             controller: _sort,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Sort order (lower first)'),
+            decoration: InputDecoration(labelText: 'Sort order (lower first)'.tr),
           ),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: _saving ? null : _save,
             icon: const Icon(Icons.save_outlined),
-            label: const Text('Save product'),
+            label: Text('Save product'.tr),
           ),
         ]),
       ),

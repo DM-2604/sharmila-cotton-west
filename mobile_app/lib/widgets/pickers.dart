@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/config.dart';
 import '../core/bilingual.dart';
 import '../core/formatters.dart';
+import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../screens/parties/party_form_screen.dart';
@@ -39,12 +40,12 @@ Future<Party?> pickParty(BuildContext context, {bool allowCreate = true}) => sho
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => _SearchSheet<Party>(
-        title: 'Select customer',
-        hint: 'Search name / નામ, GSTIN, city, phone',
+        title: 'Select customer'.tr,
+        hint: 'Search name / નામ, GSTIN, city, phone'.tr,
         load: (q) => context.read<PartiesService>().list(q: q),
         idOf: (p) => p.id,
         fieldsOf: (p) => [p.name, p.nameGu, p.city, p.gstin, p.phone],
-        createLabel: allowCreate ? 'New customer' : null,
+        createLabel: allowCreate ? 'New customer'.tr : null,
         onCreate: (ctx) => Navigator.of(ctx).push<Party>(MaterialPageRoute(builder: (_) => const PartyFormScreen())),
         emptyIcon: Icons.people_outline,
         itemBuilder: (p) => ListTile(
@@ -70,12 +71,12 @@ Future<Product?> pickProduct(BuildContext context, {bool allowCreate = true}) {
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => _SearchSheet<Product>(
-      title: 'Select product',
-      hint: 'Search product / ઉત્પાદન',
+      title: 'Select product'.tr,
+      hint: 'Search product / ઉત્પાદન'.tr,
       load: (q) => context.read<ProductsService>().list(q: q),
       idOf: (p) => p.id,
       fieldsOf: (p) => [p.name, p.nameGu, p.category],
-      createLabel: allowCreate ? 'New product' : null,
+      createLabel: allowCreate ? 'New product'.tr : null,
       onCreate: (ctx) => Navigator.of(ctx).push<Product>(MaterialPageRoute(builder: (_) => const ProductFormScreen())),
       emptyIcon: Icons.inventory_2_outlined,
       itemBuilder: (p) => ListTile(
@@ -194,9 +195,9 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
             child: Row(children: [
-              Expanded(child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge)),
+              Expanded(child: Text(widget.title.tr, style: Theme.of(context).textTheme.titleLarge)),
               if (widget.createLabel != null)
-                TextButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: Text(widget.createLabel!)),
+                TextButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: Text(widget.createLabel!.tr)),
             ]),
           ),
           Padding(
@@ -204,7 +205,7 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
             child: TextField(
               controller: _q,
               autofocus: false,
-              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: widget.hint),
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: widget.hint.tr),
               onChanged: (_) {
                 setState(() {});
                 _debounce?.cancel();
@@ -226,11 +227,11 @@ class _SearchSheetState<T> extends State<_SearchSheet<T>> {
     if (items.isEmpty) {
       return EmptyState(
         icon: widget.emptyIcon,
-        title: 'Nothing found',
-        message: _q.text.isEmpty ? 'No records yet.' : 'No match for "${_q.text}".',
+        title: 'Nothing found'.tr,
+        message: _q.text.isEmpty ? 'No records yet.'.tr : 'No match for "{q}".'.trf({'q': _q.text}),
         action: widget.createLabel == null
             ? null
-            : FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: Text(widget.createLabel!)),
+            : FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: Text(widget.createLabel!.tr)),
       );
     }
     return ListView.separated(

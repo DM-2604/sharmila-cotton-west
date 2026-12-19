@@ -1,57 +1,58 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/config.dart';
+import '../../core/i18n.dart';
 import '../../core/theme.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/common.dart';
 import '../parties/parties_screen.dart';
-import 'api_url_dialog.dart';
 import 'company_settings_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _changePassword(BuildContext context) async {
+  Future<void> _changeLogin(BuildContext context) async {
+    final auth = context.read<AuthService>();
+    final userC = TextEditingController(text: auth.user?.username ?? '');
     final oldC = TextEditingController();
     final newC = TextEditingController();
-    final again = TextEditingController();
     final key = GlobalKey<FormState>();
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Change password'),
+        title: Text('Login ID & password'.tr),
         content: Form(
           key: key,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextFormField(controller: oldC, obscureText: true, decoration: const InputDecoration(labelText: 'Current password'),
-                validator: (v) => (v ?? '').isEmpty ? 'Required' : null),
-            const SizedBox(height: 10),
-            TextFormField(controller: newC, obscureText: true, decoration: const InputDecoration(labelText: 'New password'),
-                validator: (v) => (v ?? '').length < 8 ? 'At least 8 characters' : null),
-            const SizedBox(height: 10),
-            TextFormField(controller: again, obscureText: true, decoration: const InputDecoration(labelText: 'Repeat new password'),
-                validator: (v) => v != newC.text ? 'Passwords do not match' : null),
-          ]),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(controller: userC, keyboardType: TextInputType.emailAddress, autocorrect: false,
+                  decoration: InputDecoration(labelText: 'Login ID (email)'.tr),
+                  validator: (v) => (v ?? '').trim().isEmpty ? 'Required'.tr : null),
+              const SizedBox(height: 10),
+              _PasswordField(controller: oldC, label: 'Current password'.tr, required: true),
+              const SizedBox(height: 10),
+              _PasswordField(controller: newC, label: 'New password'.tr, helper: 'Leave blank to keep the current password'.tr),
+            ]),
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => key.currentState!.validate() ? Navigator.pop(c, true) : null, child: const Text('Change')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('Cancel'.tr)),
+          FilledButton(onPressed: () => key.currentState!.validate() ? Navigator.pop(c, true) : null, child: Text('Save'.tr)),
         ],
       ),
     );
     if (ok != true || !context.mounted) return;
-    final auth = context.read<AuthService>();
-    await runBusy(context, () => auth.changePassword(oldC.text, newC.text), success: 'Password changed');
+    await runBusy(context,
+        () => auth.changeLogin(oldPassword: oldC.text, newUsername: userC.text.trim(), newPassword: newC.text),
+        success: 'Login details saved'.tr);
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
-    final config = context.watch<AppConfig>();
     final user = auth.user;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text('Settings'.tr)),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [
         Panel(
           gradient: AppColors.gradient,
@@ -76,17 +77,17 @@ class SettingsScreen extends StatelessWidget {
             ),
             DecoratedBox(
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-              child: StatusBadge(auth.isAdmin ? 'Admin' : 'Staff', AppColors.sage),
+              child: StatusBadge(auth.isAdmin ? 'Admin'.tr : 'Staff'.tr, AppColors.sage),
             ),
           ]),
         ),
-        const SectionTitle('Data'),
+        SectionTitle('Data'.tr),
         Panel(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(children: [
             ListTile(
               leading: const IconTile(Icons.people_outline),
-              title: const Text('Customers'),
+              title: Text('Customers'.tr),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PartiesScreen())),
             ),
@@ -94,37 +95,39 @@ class SettingsScreen extends StatelessWidget {
               const Divider(indent: 72),
               ListTile(
                 leading: const IconTile(Icons.business_outlined),
-                title: const Text('Company profile, bank & terms'),
-                subtitle: const Text('Printed on every bill'),
+                title: Text('Company profile, bank & terms'.tr),
+                subtitle: Text('Printed on every bill'.tr),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompanySettingsScreen())),
               ),
             ],
           ]),
         ),
-        const SectionTitle('App'),
+        SectionTitle('App'.tr),
         Panel(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(children: [
             ListTile(
-              leading: const IconTile(Icons.dns_outlined),
-              title: const Text('Server (API URL)'),
-              subtitle: Text(config.apiUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: () => showApiUrlDialog(context),
+              leading: const IconTile(Icons.translate),
+              title: Text('App language'.tr),
+              subtitle: Text(_languageLabel(AppLang.instance.choice)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _pickLanguage(context),
             ),
             const Divider(indent: 72),
             ListTile(
               leading: const IconTile(Icons.password),
-              title: const Text('Change password'),
-              onTap: () => _changePassword(context),
+              title: Text('Login ID & password'.tr),
+              subtitle: Text(user?.username ?? ''),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _changeLogin(context),
             ),
             const Divider(indent: 72),
             ListTile(
               leading: const IconTile(Icons.logout, color: AppColors.rose),
-              title: const Text('Log out', style: TextStyle(color: AppColors.rose, fontWeight: FontWeight.w600)),
+              title: Text('Log out'.tr, style: const TextStyle(color: AppColors.rose, fontWeight: FontWeight.w600)),
               onTap: () async {
-                if (await confirm(context, 'Log out?', 'Drafts saved on this phone are kept.', ok: 'Log out') && context.mounted) {
+                if (await confirm(context, 'Log out?'.tr, 'Drafts saved on this phone are kept.'.tr, ok: 'Log out'.tr) && context.mounted) {
                   context.read<AuthService>().logout();
                 }
               },
@@ -132,8 +135,77 @@ class SettingsScreen extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 24),
-        const Center(child: Text('SCW Billing · v1.0.0', style: TextStyle(color: AppColors.muted, fontSize: 12))),
+        const Center(child: Text('Sharmila Cotton West · v1.0.1', style: TextStyle(color: AppColors.muted, fontSize: 12))),
       ]),
     );
   }
+
+  static String _languageLabel(AppLanguage l) => switch (l) {
+        AppLanguage.system => '${'Phone language'.tr} (${AppLang.instance.isGujarati ? 'ગુજરાતી' : 'English'.tr})',
+        AppLanguage.en => 'English'.tr,
+        AppLanguage.gu => 'ગુજરાતી',
+      };
+
+  Future<void> _pickLanguage(BuildContext context) async {
+    final picked = await showModalBottomSheet<AppLanguage>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: RadioGroup<AppLanguage>(
+          groupValue: AppLang.instance.choice,
+          onChanged: (v) => Navigator.pop(c, v),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('App language'.tr, style: Theme.of(c).textTheme.titleLarge),
+            ),
+            RadioListTile(
+              value: AppLanguage.system,
+              title: Text('Phone language'.tr),
+              subtitle: Text('Follows the phone setting'.tr),
+            ),
+            RadioListTile(value: AppLanguage.en, title: Text('English'.tr)),
+            const RadioListTile(value: AppLanguage.gu, title: Text('ગુજરાતી')),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      ),
+    );
+    if (picked != null) await AppLang.instance.set(picked);
+  }
+}
+
+/// Password box with a show/hide eye.
+class _PasswordField extends StatefulWidget {
+  const _PasswordField({required this.controller, required this.label, this.helper, this.required = false});
+  final TextEditingController controller;
+  final String label;
+  final String? helper;
+  final bool required;
+
+  @override
+  State<_PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<_PasswordField> {
+  bool _show = false;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        controller: widget.controller,
+        obscureText: !_show,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          helperText: widget.helper,
+          helperMaxLines: 2,
+          suffixIcon: IconButton(
+            tooltip: _show ? 'Hide password'.tr : 'Show password'.tr,
+            icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+            onPressed: () => setState(() => _show = !_show),
+          ),
+        ),
+        validator: (v) => widget.required && (v ?? '').isEmpty ? 'Required'.tr : null,
+      );
 }
