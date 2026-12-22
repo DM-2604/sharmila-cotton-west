@@ -3,19 +3,47 @@ import '../models/models.dart';
 
 /// Result of `POST /api/bills/:id/eway-bill`.
 class EwayResult {
-  final String mode; // api | json
+  final String mode; // api (live, saved) | sandbox (test, not saved) | json (upload on the portal)
   final String? ewayBillNo;
   final String? filename;
   final Map<String, dynamic>? json;
   final Bill? bill;
-  const EwayResult({required this.mode, this.ewayBillNo, this.filename, this.json, this.bill});
+  final String? note;
+  const EwayResult({required this.mode, this.ewayBillNo, this.filename, this.json, this.bill, this.note});
+}
+
+/// One finding of the e-way bill check. `fix`: settings | bill | customer | product | null.
+class EwayIssue {
+  final String section;
+  final String message;
+  final String? fix;
+  const EwayIssue(this.section, this.message, this.fix);
+  factory EwayIssue.fromJson(dynamic j) => j is Map
+      ? EwayIssue(asStr(j['section']), asStr(j['message']), j['fix'] == null ? null : asStr(j['fix']))
+      : EwayIssue('', j.toString(), null);
+}
+
+/// `GET /api/bills/:id/eway-check`: errors stop the e-way bill, warnings only need a look.
+class EwayCheck {
+  final bool eligible;
+  final List<EwayIssue> errors;
+  final List<EwayIssue> warnings;
+  final String mode; // off | sandbox | production
+  const EwayCheck(this.eligible, this.errors, this.warnings, this.mode);
+  factory EwayCheck.fromJson(Map<String, dynamic> j) => EwayCheck(
+        j['eligible'] == true,
+        [for (final e in (j['errors'] as List? ?? const [])) EwayIssue.fromJson(e)],
+        [for (final e in (j['warnings'] as List? ?? const [])) EwayIssue.fromJson(e)],
+        asStr(j['mode']).isEmpty ? 'off' : asStr(j['mode']),
+      );
 }
 
 class EwayValidationException implements Exception {
-  final List<String> errors;
-  EwayValidationException(this.errors);
+  final List<EwayIssue> errors;
+  final List<EwayIssue> warnings;
+  EwayValidationException(this.errors, [this.warnings = const []]);
   @override
-  String toString() => errors.join('\n');
+  String toString() => errors.map((e) => e.message).join('\n');
 }
 
 class BillsService {
@@ -53,9 +81,15 @@ class BillsService {
 
   Future<void> delete(int id) => api.delete('/api/bills/$id');
 
+  Future<EwayCheck> checkEway(int id) async =>
+      EwayCheck.fromJson(Map<String, dynamic>.from(await api.get('/api/bills/$id/eway-check') as Map));
+
   Future<EwayResult> createEway(int id) async {
     try {
       final res = Map<String, dynamic>.from(await api.post('/api/bills/$id/eway-bill') as Map);
+      if (res['mode'] == 'sandbox') {
+        return EwayResult(mode: 'sandbox', ewayBillNo: asStr(res['eway_bill_no']), note: asStr(res['note']));
+      }
       if (res['mode'] == 'api') {
         return EwayResult(
           mode: 'api',
@@ -70,7 +104,11 @@ class BillsService {
       );
     } on ApiException catch (e) {
       if (e.status == 422 && e.body is Map && (e.body as Map)['errors'] is List) {
-        throw EwayValidationException(((e.body as Map)['errors'] as List).map((x) => x.toString()).toList());
+        final b = e.body as Map;
+        throw EwayValidationException(
+          [for (final x in (b['issues'] ?? b['errors']) as List) EwayIssue.fromJson(x)],
+          [for (final x in (b['warnings'] as List? ?? const [])) EwayIssue.fromJson(x)],
+        );
       }
       rethrow;
     }

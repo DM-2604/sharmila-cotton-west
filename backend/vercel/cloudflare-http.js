@@ -91,8 +91,6 @@ export function envFromProcess(p) {
     IMAGES_KV: p.CF_KV_NAMESPACE_ID ? kvHttp({ ...common, namespaceId: p.CF_KV_NAMESPACE_ID }) : undefined,
     JWT_SECRET: p.JWT_SECRET,
     ALLOWED_ORIGINS: p.ALLOWED_ORIGINS || '*',
-    EWB_PROVIDER: p.EWB_PROVIDER || 'none',
-    EWB_API_BASE: p.EWB_API_BASE, EWB_CLIENT_ID: p.EWB_CLIENT_ID, EWB_CLIENT_SECRET: p.EWB_CLIENT_SECRET,
-    EWB_USERNAME: p.EWB_USERNAME, EWB_PASSWORD: p.EWB_PASSWORD, EWB_GSTIN: p.EWB_GSTIN,
+    // E-way bill API logins are entered in Settings → E-way bill connection (stored encrypted in D1).
   };
 }

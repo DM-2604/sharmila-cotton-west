@@ -107,3 +107,33 @@ export function csvEscape(v) {
 
 // Today's date in India (IST, UTC+5:30) as YYYY-MM-DD
 export const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+
+// GSTIN: format + check digit (GSTN's mod-36 algorithm).
+const GSTIN_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+export function isValidGstin(g) {
+  const s = String(g || '').toUpperCase().trim();
+  if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s)) return false;
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const v = GSTIN_CHARS.indexOf(s[i]) * (i % 2 ? 2 : 1);
+    sum += Math.floor(v / 36) + (v % 36);
+  }
+  return GSTIN_CHARS[(36 - (sum % 36)) % 36] === s[14];
+}
+
+// Small AES-GCM helper for secrets kept in the database (key derived from JWT_SECRET + a purpose label).
+async function aesKey(secret, purpose) {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${secret}:${purpose}`));
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+export async function encryptSecret(plain, secret, purpose) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(secret, purpose), new TextEncoder().encode(plain));
+  return `v1:${b64(iv)}:${b64(ct)}`;
+}
+export async function decryptSecret(stored, secret, purpose) {
+  const [v, iv, ct] = String(stored || '').split(':');
+  if (v !== 'v1' || !iv || !ct) return '';
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await aesKey(secret, purpose), unb64(ct));
+  return new TextDecoder().decode(pt);
+}

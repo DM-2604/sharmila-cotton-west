@@ -1,16 +1,17 @@
-// E-way bill: NIC payload builder + pluggable GSP adapter.
+// E-way bill: eligibility check, NIC payload, and the connection modes set in Settings → E-way bill connection.
 //
-// Modes
-//  - No GSP configured (default): POST /api/bills/:id/eway-bill returns the NIC bulk-upload JSON.
-//    Upload it on https://ewaybillgst.gov.in (e-Waybill > Generate Bulk), then save the EWB number
-//    back on the bill with PUT /api/bills/:id/eway-bill.
-//  - GSP configured (EWB_PROVIDER + secrets): the Worker calls the provider and stores the EWB number.
+// Modes (ewb_config.mode)
+//  - off (default): POST /api/bills/:id/eway-bill returns the NIC bulk-upload JSON. Upload it on
+//    https://ewaybillgst.gov.in (e-Waybill > Generate Bulk), then save the EWB number on the bill.
+//  - sandbox: calls the provider's TEST system with the sandbox credentials. The test EWB number is only
+//    shown, never saved on the bill (it is not a real e-way bill).
+//  - production: calls the provider's LIVE system and saves the real EWB number on the bill.
 //
-// IMPORTANT: every GSP (Masters India, ClearTax, IRIS, Cygnet ...) has its own auth flow and URL.
-// `callGsp()` below is a template. Fill in the auth and endpoint per your provider's documentation
-// and test on their sandbox before switching it on. Secrets are set with `wrangler secret put`,
-// never in code or in the app.
-import { HttpError, json, body, r2 } from './util.js';
+// IMPORTANT: every GSP (Masters India, ClearTax, IRIS, Vayana, Cygnet ...) has its own login flow, URL and
+// response shape. `callGsp()` is a template until a provider is chosen: adapt it to that provider's
+// documentation and prove it on their sandbox before switching to production.
+// Credentials are entered by the admin in Settings; passwords/secrets are stored encrypted and never returned.
+import { HttpError, json, body, r2, isValidGstin, encryptSecret, decryptSecret, istToday } from './util.js';
 import { getBill, getSettings } from './bills.js';
 
 const ddmmyyyy = iso => (iso ? iso.split('-').reverse().join('/') : '');
@@ -94,32 +95,204 @@ export function toBulkFile(payload) {
   };
 }
 
-function validate(bill, s) {
-  const errs = [];
-  if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(s.gstin || '')) errs.push('Company GSTIN is missing or invalid (Settings)');
-  if (!/^\d{6}$/.test(s.pincode || '')) errs.push('Company PIN code missing (Settings)');
-  if (bill.status !== 'final') errs.push('Only final bills can have an e-way bill');
-  if (!/^\d{6}$/.test(String(bill.ship_pincode || bill.party_pincode || ''))) errs.push('Party / ship-to PIN code is required');
-  if (!bill.party_state_code) errs.push('Party state code is required');
-  if (!bill.vehicle_no && !bill.transporter_id) errs.push('Vehicle number or transporter ID is required');
-  for (const i of bill.items) if (!i.hsn) errs.push(`HSN code missing for "${i.description}" — add it in Products, then re-save the bill`);
-  return errs;
+// ---------- eligibility check ----------
+// Every problem says what is missing and where to fix it. `errors` stop the e-way bill; `warnings` don't.
+const GST_RATES = new Set([0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28, 40]);
+const MODE_NAMES = { 1: 'Road', 2: 'Rail', 3: 'Air', 4: 'Ship' };
+const PIN = v => /^[1-9]\d{5}$/.test(String(v || '').trim());
+const VEHICLE = v => /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/.test(v) || /^TR\d{2}[A-Z0-9]{6,10}$/.test(v) || /^(DF|BP|NP|TMP)[A-Z0-9]{4,15}$/.test(v);
+
+export function checkEligibility(bill, s) {
+  const errors = [], warnings = [];
+  const err = (section, message, fix) => errors.push({ section, message, fix });
+  const warn = (section, message, fix) => warnings.push({ section, message, fix });
+
+  // Bill
+  if (bill.status === 'cancelled') err('Bill', 'This bill is cancelled. An e-way bill cannot be made for a cancelled bill.', 'bill');
+  else if (bill.status !== 'final') err('Bill', 'This bill is a draft. Save it as final first.', 'bill');
+  if (bill.eway_status === 'generated') err('Bill', `E-way bill ${bill.eway_bill_no} is already generated for this bill.`, null);
+  if (bill.bill_date > istToday()) err('Bill', 'The bill date is in the future. The portal does not accept future dates.', 'bill');
+  if (!/^[A-Za-z0-9/-]{1,16}$/.test(bill.bill_no || '')) err('Bill', `Invoice number "${bill.bill_no}" is longer than 16 characters or has characters the portal does not accept (only letters, digits, / and -).`, 'settings');
+  if (!(Number(bill.total) > 0)) err('Bill', 'The bill total is zero.', 'bill');
+  else if (Number(bill.total) < 50000) warn('Bill', `Bill value is ${bill.total} (below ₹50,000). An e-way bill is usually not compulsory; you can still create one.`, null);
+
+  // Company (Settings)
+  const gst = String(s.gstin || '').toUpperCase().trim();
+  if (!gst || gst.startsWith('[')) err('Company', 'Company GSTIN is missing.', 'settings');
+  else if (!isValidGstin(gst)) err('Company', `Company GSTIN "${gst}" is not valid (wrong format or check digit).`, 'settings');
+  if (!String(s.company_name || '').trim()) err('Company', 'Company name is missing.', 'settings');
+  if (!String(s.address || '').trim()) err('Company', 'Company address is missing.', 'settings');
+  if (!String(s.city || '').trim()) err('Company', 'Company city (place of dispatch) is missing.', 'settings');
+  if (!PIN(s.pincode)) err('Company', 'Company PIN code is missing or not 6 digits.', 'settings');
+  if (!s.state_code) err('Company', 'Company state is missing.', 'settings');
+  else if (isValidGstin(gst) && gst.slice(0, 2) !== String(s.state_code).padStart(2, '0')) err('Company', `Company state code ${s.state_code} does not match the GSTIN (${gst.slice(0, 2)}).`, 'settings');
+
+  // Customer
+  const pg = String(bill.party_gstin || '').toUpperCase().trim();
+  if (!String(bill.party_name || '').trim()) err('Customer', 'Customer name is missing.', 'bill');
+  if (!pg) warn('Customer', 'Customer GSTIN is empty, so the e-way bill will treat them as unregistered (URP). If they have a GSTIN, add it to the bill or customer first.', 'customer');
+  else if (pg !== 'URP' && !isValidGstin(pg)) err('Customer', `Customer GSTIN "${pg}" is not valid (wrong format or check digit).`, 'customer');
+  else if (pg !== 'URP' && bill.party_state_code && pg.slice(0, 2) !== String(bill.party_state_code).padStart(2, '0')) err('Customer', `Customer state code ${bill.party_state_code} does not match their GSTIN (${pg.slice(0, 2)}).`, 'customer');
+  if (!bill.party_state_code) err('Customer', 'Customer state is missing.', 'customer');
+  if (!PIN(bill.party_pincode) && !PIN(bill.ship_pincode)) err('Customer', 'Customer PIN code is missing or not 6 digits.', 'customer');
+  if (!String(bill.party_city || bill.party_address || '').trim()) err('Customer', 'Customer city / address is missing.', 'customer');
+  if (bill.ship_to && String(bill.ship_to).trim()) {
+    if (!PIN(bill.ship_pincode)) err('Delivery', 'A ship-to address is given but its PIN code is missing or not 6 digits.', 'bill');
+    if (!bill.ship_state_code) err('Delivery', 'A ship-to address is given but its state is missing.', 'bill');
+  }
+
+  // Items
+  const items = bill.items || [];
+  if (!items.length) err('Items', 'The bill has no items.', 'bill');
+  items.forEach((it, i) => {
+    const name = `Item ${i + 1} "${it.description || ''}"`;
+    const hsn = String(it.hsn || '').replace(/\s/g, '');
+    if (!hsn) err('Items', `${name}: HSN code is missing. Pick the item from Products (with its HSN) or add the HSN to the product.`, 'product');
+    else if (!/^\d{4}(\d{2}){0,2}$/.test(hsn)) err('Items', `${name}: HSN "${hsn}" must be 4, 6 or 8 digits.`, 'product');
+    else if (hsn.startsWith('99')) err('Items', `${name}: HSN ${hsn} is a service code. E-way bills are only for goods.`, 'product');
+    if (!(Number(it.qty) > 0)) err('Items', `${name}: quantity must be more than 0.`, 'bill');
+    if (!(Number(it.amount) > 0)) err('Items', `${name}: amount must be more than 0.`, 'bill');
+    if (!GST_RATES.has(Number(it.gst_rate) || 0)) err('Items', `${name}: GST rate ${it.gst_rate}% is not a valid GST rate.`, 'product');
+    if (!UNIT_MAP[String(it.unit || '').toUpperCase()]) warn('Items', `${name}: unit "${it.unit}" will be sent as OTH (others).`, null);
+  });
+
+  // Transport (Part B)
+  const mode = String(bill.transport_mode || '1');
+  const vno = String(bill.vehicle_no || '').toUpperCase().replace(/\s+/g, '');
+  const tid = String(bill.transporter_id || '').toUpperCase().trim();
+  if (!MODE_NAMES[mode]) err('Transport', 'Transport mode must be Road, Rail, Air or Ship.', 'bill');
+  if (tid && !isValidGstin(tid) && !/^\d{2}[A-Z0-9]{13}$/.test(tid)) err('Transport', `Transporter ID "${tid}" must be the transporter's 15-character GSTIN or TRANSIN.`, 'bill');
+  if (mode === '1') {
+    if (vno && !VEHICLE(vno)) err('Transport', `Vehicle number "${vno}" does not look valid (e.g. GJ09AB1234).`, 'bill');
+    if (!vno && !tid) err('Transport', 'Vehicle number is missing. Add the vehicle number, or the transporter ID if the transporter will add the vehicle later.', 'bill');
+    else if (!vno) warn('Transport', 'No vehicle number: only Part A will be made. The transporter must add the vehicle (Part B) before the goods move.', 'bill');
+  } else if (MODE_NAMES[mode]) {
+    if (!String(bill.lr_no || '').trim()) err('Transport', `${MODE_NAMES[mode]} transport needs the transport document number (RR / airway bill / bill of lading).`, 'bill');
+    if (!bill.lr_date) err('Transport', `${MODE_NAMES[mode]} transport needs the transport document date.`, 'bill');
+  }
+  const km = Number(bill.distance_km) || 0;
+  if (km < 0 || km > 4000) err('Transport', `Distance ${km} km is not allowed (0 to 4000 km).`, 'bill');
+  else if (km === 0) warn('Transport', 'Distance is 0 km: the portal will calculate it from the two PIN codes.', 'bill');
+
+  return { eligible: errors.length === 0, errors, warnings };
 }
 
-async function callGsp(env, payload) {
-  // ---- TEMPLATE: adapt to your GSP's API (auth + URL + response shape) ----
-  const res = await fetch(`${env.EWB_API_BASE}/ewayapi/generate`, {
+// ---------- connection settings (admin) ----------
+const ENVS = ['sandbox', 'production'];
+const PLAIN = ['provider', 'api_base', 'client_id', 'username', 'gstin'];
+const SECRET = ['client_secret', 'password'];
+const PURPOSE = 'ewb-config';
+
+async function readConfig(env) {
+  const { results } = await env.DB.prepare('SELECT key, value FROM ewb_config').all();
+  return Object.fromEntries(results.map(r => [r.key, r.value]));
+}
+
+// What the Settings screen sees: plain values, and only "saved: yes/no" for secrets.
+export async function getEwbConfig(env) {
+  const c = await readConfig(env);
+  const out = { mode: ['off', 'sandbox', 'production'].includes(c.mode) ? c.mode : 'off' };
+  for (const e of ENVS) {
+    out[e] = Object.fromEntries(PLAIN.map(k => [k, c[`${e}.${k}`] || '']));
+    for (const k of SECRET) out[e][`has_${k}`] = !!c[`${e}.${k}`];
+  }
+  return out;
+}
+
+// Body: { mode?, sandbox?: {...}, production?: {...} }. Secret fields: a non-empty string replaces the saved
+// value, "" clears it, absent/null keeps it.
+export async function saveEwbConfig(env, req) {
+  const b = await body(req);
+  if (!env.JWT_SECRET) throw new HttpError(500, 'Server is missing JWT_SECRET');
+  const sets = [], dels = [];
+  if (b.mode !== undefined) {
+    if (!['off', 'sandbox', 'production'].includes(b.mode)) throw new HttpError(400, 'Mode must be off, sandbox or production');
+    sets.push(['mode', b.mode]);
+  }
+  for (const e of ENVS) {
+    const v = b[e];
+    if (!v || typeof v !== 'object') continue;
+    for (const k of PLAIN) if (v[k] !== undefined && v[k] !== null) {
+      let val = String(v[k]).trim().slice(0, 300);
+      if (k === 'gstin') { val = val.toUpperCase(); if (val && !isValidGstin(val)) throw new HttpError(400, `${e === 'sandbox' ? 'Sandbox' : 'Production'} GSTIN is not valid`); }
+      if (k === 'api_base' && val && !/^https:\/\/[^\s]+$/.test(val)) throw new HttpError(400, 'API address must start with https://');
+      sets.push([`${e}.${k}`, val.replace(/\/+$/, '')]);
+    }
+    for (const k of SECRET) if (v[k] !== undefined && v[k] !== null) {
+      if (v[k] === '') dels.push(`${e}.${k}`);
+      else sets.push([`${e}.${k}`, await encryptSecret(String(v[k]).slice(0, 500), env.JWT_SECRET, PURPOSE)]);
+    }
+  }
+  const after = { ...(await readConfig(env)), ...Object.fromEntries(sets) };
+  for (const k of dels) delete after[k];
+  if (b.mode && b.mode !== 'off') {
+    const missing = missingFor(after, b.mode);
+    if (missing.length) throw new HttpError(400, `Cannot switch to ${b.mode}: fill in ${missing.join(', ')} first`);
+  }
+  const stmts = [
+    ...sets.map(([k, v]) => env.DB.prepare(`INSERT INTO ewb_config (key, value, updated_at) VALUES (?, ?, datetime('now'))
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).bind(k, v)),
+    ...dels.map(k => env.DB.prepare('DELETE FROM ewb_config WHERE key = ?').bind(k)),
+  ];
+  if (stmts.length) await env.DB.batch(stmts);
+  return json(await getEwbConfig(env));
+}
+
+const LABELS = { api_base: 'API address', client_id: 'client ID', client_secret: 'client secret', username: 'API username', password: 'API password', gstin: 'GSTIN' };
+function missingFor(c, mode) {
+  return ['api_base', 'client_id', 'client_secret', 'username', 'password', 'gstin'].filter(k => !c[`${mode}.${k}`]).map(k => LABELS[k]);
+}
+
+async function credentials(env, mode) {
+  const c = await readConfig(env);
+  const missing = missingFor(c, mode);
+  if (missing.length) throw new HttpError(400, `E-way bill ${mode} connection is not complete: fill in ${missing.join(', ')} in Settings → E-way bill connection`);
+  const out = Object.fromEntries(PLAIN.map(k => [k, c[`${mode}.${k}`]]));
+  try {
+    for (const k of SECRET) out[k] = await decryptSecret(c[`${mode}.${k}`], env.JWT_SECRET, PURPOSE);
+  } catch {
+    throw new HttpError(400, 'The saved e-way bill password / secret can no longer be read (the server key changed). Enter them again in Settings.');
+  }
+  return out;
+}
+
+// Quick check from Settings: are the details complete, and does the provider's address answer?
+export async function testEwbConnection(env, req) {
+  const b = await body(req).catch(() => ({}));
+  const mode = ENVS.includes(b.mode) ? b.mode : 'sandbox';
+  const cr = await credentials(env, mode);
+  let reachable = false, status = 0;
+  try {
+    const res = await fetch(cr.api_base, { method: 'GET', signal: AbortSignal.timeout(8000) });
+    status = res.status; reachable = true;
+  } catch { /* unreachable */ }
+  return json({ ok: reachable, mode, complete: true, reachable, http_status: status,
+    message: reachable
+      ? `All ${mode} details are filled in and the provider's address answers (HTTP ${status}). The login itself is checked when you create the first e-way bill.`
+      : `All ${mode} details are filled in, but ${cr.api_base} did not answer. Check the API address.` });
+}
+
+async function callGsp(cr, payload) {
+  // ---- TEMPLATE: adapt to the chosen GSP's API (login + URL + response shape) ----
+  let res;
+  try {
+    res = await fetch(`${cr.api_base}/ewayapi/generate`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'client_id': env.EWB_CLIENT_ID,
-      'client_secret': env.EWB_CLIENT_SECRET,
-      'username': env.EWB_USERNAME,
-      'password': env.EWB_PASSWORD,
-      'gstin': env.EWB_GSTIN,
+      'client_id': cr.client_id,
+      'client_secret': cr.client_secret,
+      'username': cr.username,
+      'password': cr.password,
+      'gstin': cr.gstin,
     },
     body: JSON.stringify(payload),
-  });
+    signal: AbortSignal.timeout(25000),
+    });
+  } catch (e) {
+    const why = e?.name === 'TimeoutError' ? 'did not answer within 25 seconds' : 'could not be reached';
+    throw new HttpError(502, `The e-way bill provider (${cr.provider || cr.api_base}) ${why}. Nothing was created. Check the API address in Settings → E-way bill connection, or try again.`);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !(data.ewayBillNo || data?.data?.ewayBillNo)) {
     throw new HttpError(502, `E-way bill provider error: ${data.message || data.error || res.status}`);
@@ -128,23 +301,33 @@ async function callGsp(env, payload) {
   return { eway_bill_no: String(d.ewayBillNo), eway_bill_date: d.ewayBillDate || null, eway_valid_upto: d.validUpto || null };
 }
 
-export async function generateEwayBill(env, id) {
-  const bill = await getBill(env, id);
-  if (bill.eway_status === 'generated') throw new HttpError(409, `E-way bill ${bill.eway_bill_no} already generated`);
-  const s = await getSettings(env);
-  const errors = validate(bill, s);
-  if (errors.length) return json({ ok: false, errors }, 422);
-  const payload = buildEwbPayload(bill, s);
+export async function checkEway(env, id) {
+  const [bill, s, c] = await Promise.all([getBill(env, id), getSettings(env), readConfig(env)]);
+  return json({ ...checkEligibility(bill, s), mode: ['sandbox', 'production'].includes(c.mode) ? c.mode : 'off' });
+}
 
-  if (env.EWB_PROVIDER && env.EWB_PROVIDER !== 'none' && env.EWB_API_BASE) {
-    const r = await callGsp(env, payload);
+export async function generateEwayBill(env, id) {
+  const [bill, s, c] = await Promise.all([getBill(env, id), getSettings(env), readConfig(env)]);
+  const check = checkEligibility(bill, s);
+  // `errors` stays a list of strings for older app versions; `issues` has section + where to fix.
+  if (!check.eligible) return json({ ok: false, eligible: false, errors: check.errors.map(e => `${e.section}: ${e.message}`), issues: check.errors, warnings: check.warnings }, 422);
+  const payload = buildEwbPayload(bill, s);
+  const mode = ['sandbox', 'production'].includes(c.mode) ? c.mode : 'off';
+
+  if (mode === 'sandbox') {
+    const r = await callGsp(await credentials(env, 'sandbox'), payload);
+    // A sandbox number is not a real e-way bill: show it, never save it on the bill.
+    return json({ ok: true, mode: 'sandbox', ...r, warnings: check.warnings, note: 'TEST e-way bill from the sandbox. It is not real and was not saved on the bill.' });
+  }
+  if (mode === 'production') {
+    const r = await callGsp(await credentials(env, 'production'), payload);
     await env.DB.prepare(`UPDATE bills SET eway_bill_no=?, eway_bill_date=?, eway_valid_upto=?, eway_status='generated',
       updated_at=datetime('now') WHERE id=?`).bind(r.eway_bill_no, r.eway_bill_date, r.eway_valid_upto, id).run();
-    return json({ ok: true, mode: 'api', ...r, bill: await getBill(env, id) });
+    return json({ ok: true, mode: 'api', ...r, warnings: check.warnings, bill: await getBill(env, id) });
   }
 
   await env.DB.prepare(`UPDATE bills SET eway_status='json_exported', updated_at=datetime('now') WHERE id=? AND eway_status='none'`).bind(id).run();
-  return json({ ok: true, mode: 'json', filename: `EWB-${bill.bill_no.replace(/\//g, '-')}.json`,
+  return json({ ok: true, mode: 'json', warnings: check.warnings, filename: `EWB-${bill.bill_no.replace(/\//g, '-')}.json`,
     portal: 'https://ewaybillgst.gov.in', json: toBulkFile(payload) });
 }
 

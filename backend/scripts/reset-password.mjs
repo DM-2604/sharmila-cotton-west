@@ -1,6 +1,7 @@
-// Reset a portal / app user's password directly in the live D1 database.
+// Reset a portal / app user's password (and optionally the login ID) directly in the live D1 database.
 //
-//   cd backend && node scripts/reset-password.mjs <username>
+//   cd backend && node scripts/reset-password.mjs <current-login-id>
+//   cd backend && node scripts/reset-password.mjs <current-login-id> --new-login <new-login-id>
 //
 // Run it in your own terminal. The new password is typed at a hidden prompt; it is
 // hashed here (same PBKDF2 format as the API) and only the hash is sent to D1 via
@@ -11,9 +12,15 @@ import { hashPassword } from '../src/util.js';
 
 const args = process.argv.slice(2);
 const local = args.includes('--local');
-const username = args.find(a => !a.startsWith('--'));
+const ni = args.indexOf('--new-login');
+const newLogin = ni >= 0 ? String(args[ni + 1] || '').toLowerCase().trim() : '';
+if (ni >= 0 && (!newLogin || newLogin.startsWith('--'))) {
+  console.error('Give the new login ID after --new-login, e.g. --new-login admin');
+  process.exit(1);
+}
+const username = args.find((a, i) => !a.startsWith('--') && i !== ni + 1);
 if (!username) {
-  console.error('Usage: node scripts/reset-password.mjs <username> [--local]');
+  console.error('Usage: node scripts/reset-password.mjs <current-login-id> [--new-login <new-login-id>] [--local]');
   process.exit(1);
 }
 
@@ -46,8 +53,8 @@ function askHidden(question) {
 }
 
 const pass1 = await askHidden(`New password for "${username}": `);
-if (pass1.length < 8) {
-  console.error('Password must be at least 8 characters.');
+if (!pass1) {
+  console.error('The password cannot be empty. Nothing changed.');
   process.exit(1);
 }
 const pass2 = await askHidden('Type it again: ');
@@ -58,7 +65,8 @@ if (pass1 !== pass2) {
 
 const hash = await hashPassword(pass1); // pbkdf2$100000$<base64>$<base64>: no quotes possible
 const user = username.toLowerCase().trim().replace(/'/g, "''");
-const sql = `UPDATE users SET password_hash = '${hash}', active = 1 WHERE username = '${user}' RETURNING username`;
+const login = newLogin.replace(/'/g, "''");
+const sql = `UPDATE users SET password_hash = '${hash}', active = 1${login ? `, username = '${login}'` : ''} WHERE username = '${user}' RETURNING username`;
 
 // execFile (no shell), so the "$" characters in the hash are passed through untouched.
 const out = execFileSync('npx', ['--no-install', 'wrangler', 'd1', 'execute', 'scw-db', local ? '--local' : '--remote', '--json', '--command', sql], {
@@ -66,7 +74,7 @@ const out = execFileSync('npx', ['--no-install', 'wrangler', 'd1', 'execute', 's
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 const updated = JSON.parse(out)?.[0]?.results ?? [];
-if (updated.length === 1) console.log(`Password updated for "${username}". Log in with the new password.`);
+if (updated.length === 1) console.log(`Done. Log in with login ID "${updated[0].username}" and the new password.`);
 else {
   console.error(`No user called "${username}" was found. Nothing changed.`);
   process.exit(1);

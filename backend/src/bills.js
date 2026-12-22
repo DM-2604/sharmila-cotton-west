@@ -65,8 +65,20 @@ export function calculate(input, companyStateCode) {
     tax_manual, cgst, sgst, igst, round_off: r2(total - gross), total };
 }
 
+// Invoice numbers are at most 16 characters (the GST e-way bill / e-invoice limit for a document number) and
+// use only letters, digits, "/" and "-". SCW/2026-27/0098 is exactly 16. A prefix of 4-5 characters
+// switches to the short year (SCWT/26-27/0098); longer prefixes are refused in Settings.
+export const INVOICE_NO_MAX = 16;
+export const isValidInvoiceNo = v => new RegExp(`^[A-Za-z0-9/-]{1,${INVOICE_NO_MAX}}$`).test(String(v || ''));
+export function billPrefixFor(settings, billDate) {
+  const p = String(settings.bill_prefix || 'SCW').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 5) || 'SCW';
+  const fy = financialYear(billDate);                           // 2026-27
+  const long = `${p}/${fy}/`;
+  return long.length + 4 <= INVOICE_NO_MAX ? long : `${p}/${fy.slice(2)}/`;   // 26-27
+}
+
 async function nextBillNo(env, settings, billDate) {
-  const prefix = `${settings.bill_prefix || 'SCW'}/${financialYear(billDate)}/`;
+  const prefix = billPrefixFor(settings, billDate);
   const row = await env.DB.prepare(
     `SELECT MAX(CAST(SUBSTR(bill_no, ?) AS INTEGER)) AS n FROM bills WHERE bill_no LIKE ?`
   ).bind(prefix.length + 1, prefix + '%').first();
@@ -74,7 +86,9 @@ async function nextBillNo(env, settings, billDate) {
   // set for (bill_start_fy); the next year starts again at 0001. Numbers already used are never reused.
   const start = settings.bill_start_fy === financialYear(billDate) ? parseInt(settings.bill_start_no, 10) : 0;
   const next = Math.max((row?.n || 0) + 1, start > 0 ? start : 1);
-  return prefix + String(next).padStart(4, '0');
+  const no = prefix + String(next).padStart(4, '0');
+  if (no.length > INVOICE_NO_MAX) throw new HttpError(409, `Invoice number ${no} would be longer than ${INVOICE_NO_MAX} characters. Use a shorter bill number prefix in Settings.`);
+  return no;
 }
 
 const BILL_FIELDS = ['bill_date', 'party_id', 'party_name', 'party_name_gu', 'party_gstin', 'party_address', 'party_city', 'party_state',
@@ -145,6 +159,7 @@ export async function getBill(env, id) {
 export async function createBill(env, req, user) {
   const input = await body(req);
   const manualNo = input.bill_no ? String(input.bill_no).trim().toUpperCase() : '';
+  if (manualNo && !isValidInvoiceNo(manualNo)) throw new HttpError(400, `Invoice number must be at most ${INVOICE_NO_MAX} characters, using only letters, digits, / and -.`);
   // Independent reads run together: duplicate checks, product details, customer details, settings.
   const [existing, taken, items, b0, settings] = await Promise.all([
     // Idempotent "Send to Website" from the mobile app: same client_ref returns the existing bill.

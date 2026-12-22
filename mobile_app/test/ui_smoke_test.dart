@@ -94,6 +94,14 @@ final posted = <Map<String, dynamic>>[];
 http.Response j(Object body, [int status = 200]) =>
     http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
 
+final ewbSaved = <Map<String, dynamic>>[];
+const ewbConfig = {
+  'mode': 'sandbox',
+  'sandbox': {'provider': 'Example GSP', 'api_base': 'https://sandbox.example.in', 'client_id': 'demo', 'username': 'scw_api',
+    'gstin': '24AAACT1234Q1ZA', 'has_client_secret': true, 'has_password': true},
+  'production': {'provider': '', 'api_base': '', 'client_id': '', 'username': '', 'gstin': '', 'has_client_secret': false, 'has_password': false},
+};
+
 final api = MockClient((req) async {
   final p = req.url.path;
   if (p == '/api/auth/me') return j(user);
@@ -128,6 +136,17 @@ final api = MockClient((req) async {
       'summary': {'bills': 2, 'taxable': 148897.5, 'tax': 7407.38, 'total': 156305},
     });
   }
+  if (p == '/api/bills/4/eway-check') {
+    return j({'eligible': false, 'mode': 'off', 'errors': [
+      {'section': 'Customer', 'message': 'Customer PIN code is missing or not 6 digits.', 'fix': 'customer'},
+      {'section': 'Items', 'message': 'Item 1 "Cotton": HSN code is missing.', 'fix': 'product'},
+    ], 'warnings': [{'section': 'Transport', 'message': 'Distance is 0 km: the portal will calculate it from the two PIN codes.', 'fix': 'bill'}]});
+  }
+  if (p == '/api/eway/config' && req.method == 'PUT') {
+    ewbSaved.add(Map<String, dynamic>.from(jsonDecode(req.body) as Map));
+    return j(ewbConfig);
+  }
+  if (p == '/api/eway/config') return j(ewbConfig);
   if (p == '/api/bills/4') return j(bill());
   if (p == '/api/parties') {
     final q = (req.url.queryParameters['q'] ?? '').toLowerCase();
@@ -425,6 +444,42 @@ void main() {
     await t.tap(find.text('Customers'));
     await settle(t);
     await shot(t, '15-customers');
+  });
+
+  testWidgets('e-way bill: not-eligible check lists what to fix, grouped by section', (t) async {
+    await boot(t);
+    await t.tap(find.text('Bills').last);
+    await settle(t);
+    await t.tap(find.text('SCW/2026-27/0004'));
+    await settle(t);
+    await t.tap(find.text('Create E-Way Bill'));
+    await settle(t);
+    expect(find.text('Not eligible for an e-way bill yet'), findsOneWidget);
+    expect(find.text('CUSTOMER'), findsOneWidget);
+    expect(find.text('ITEMS'), findsOneWidget);
+    expect(find.textContaining('PIN code is missing'), findsOneWidget);
+    expect(find.textContaining('Distance is 0 km'), findsOneWidget);
+    await shot(t, '16-ewb-not-eligible');
+  });
+
+  testWidgets('e-way bill connection: secrets are never shown, only replaced or removed', (t) async {
+    ewbSaved.clear();
+    await boot(t);
+    await t.tap(find.text('Settings').last);
+    await settle(t);
+    await scrollTo(t, find.text('E-way bill connection'));
+    await t.tap(find.text('E-way bill connection'));
+    await settle(t);
+    expect(find.text('Saved ✓ – type to replace'), findsNWidgets(2));
+    expect(find.text('scw_api'), findsOneWidget);
+    await shot(t, '17-ewb-connection');
+    await t.tap(find.text('Save connection'));
+    await settle(t);
+    expect(ewbSaved, hasLength(1));
+    final sb = ewbSaved.single['sandbox'] as Map;
+    expect(sb.containsKey('password'), isFalse); // untouched secret is not sent
+    expect(sb['username'], 'scw_api');
+    expect(ewbSaved.single['mode'], 'sandbox');
   });
 
   // Small phone (360 × 740 dp): every main screen must lay out without overflow.

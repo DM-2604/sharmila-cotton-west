@@ -7,6 +7,7 @@ import '../../services/auth_service.dart';
 import '../../widgets/common.dart';
 import '../parties/parties_screen.dart';
 import 'company_settings_screen.dart';
+import 'ewb_connection_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -99,6 +100,14 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text('Printed on every bill'.tr),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompanySettingsScreen())),
+              ),
+              const Divider(indent: 72),
+              ListTile(
+                leading: const IconTile(Icons.local_shipping_outlined),
+                title: Text('E-way bill connection'.tr),
+                subtitle: Text('JSON upload, sandbox or production'.tr),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EwbConnectionScreen())),
               ),
             ],
           ]),

@@ -53,7 +53,7 @@ const _sections = <String, List<_Field>>{
     _Field('bank_branch', 'Branch'),
   ],
   'Bills': [
-    _Field('bill_prefix', 'Bill number prefix', hint: 'SCW → SCW/2026-27/0001'),
+    _Field('bill_prefix', 'Bill number prefix', hint: '1–5 letters, e.g. SCW → SCW/2026-27/0001 (max. 16 characters)'),
     _Field('bill_start_no', 'Next invoice number starts from', type: TextInputType.number, hint: 'e.g. 98 → SCW/2026-27/0098'),
     _Field('bill_header', 'Line above "TAX INVOICE"', hint: '|| Jay Meldi Krupa ||'),
     _Field('signatory', 'Signed by', hint: 'PROPRIETOR'),

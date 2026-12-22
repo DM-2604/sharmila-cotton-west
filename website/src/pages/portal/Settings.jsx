@@ -9,6 +9,7 @@ import Icon from '../../components/Icon.jsx';
 import { PageHead } from './ui.jsx';
 import Select from '../../components/Select.jsx';
 import { PasswordInput } from './Login.jsx';
+import EwbConnection from './EwbConnection.jsx';
 
 const GROUPS = [
   ['Company profile', [['company_name', 'Company name (English)'], ['company_name_gu', 'કંપનીનું નામ (ગુજરાતી)', { lang: 'gu' }], ['tagline', 'Tagline'],
@@ -17,8 +18,8 @@ const GROUPS = [
     ['bill_phones', 'Phone numbers on bills', { span: true, hint: 'Comma separated, e.g. 94265 66015, 94289 66522. Blank = the phone above.' }], ['whatsapp', 'WhatsApp number (blank = same as phone)'], ['email', 'Email']]],
   ['Website', [['about', 'About text (About page)', { area: true, span: true, rows: 6 }], ['maps_url', 'Google Maps link', { span: true }]]],
   ['Bank details (printed on bills)', [['bank_name', 'Bank name'], ['bank_account', 'Account number'], ['bank_ifsc', 'IFSC'], ['bank_branch', 'Branch']]],
-  ['Bills', [['bill_prefix', 'Bill number prefix', { hint: 'e.g. SCW → SCW/2026-27/0001' }], ['bill_language', 'Names on printed bills', { lang_select: true }],
-    ['bill_start_no', 'Next invoice number starts from', { hint: 'e.g. 98 → SCW/2026-27/0098. Numbers already used are never repeated.' }],
+  ['Bills', [['bill_prefix', 'Bill number prefix', { maxLength: 5, hint: '1–5 letters, e.g. SCW → SCW/2026-27/0001. Invoice numbers always stay within 16 characters (e-way bill limit).' }], ['bill_language', 'Names on printed bills', { lang_select: true }],
+    ['bill_start_no', 'Next invoice number starts from', { maxLength: 4, hint: 'e.g. 98 → SCW/2026-27/0098. Numbers already used are never repeated.' }],
     ['bill_header', 'Line above "TAX INVOICE"', { hint: 'e.g. || Jay Meldi Krupa || (blank = none)' }],
     ['signatory', 'Signed by', { hint: 'e.g. PROPRIETOR (blank = Authorized Signatory)' }],
     ['bill_copies', 'Copies to print', { copies_select: true, hint: '1 = Original only (default). With 2 or 3, Print and PDF add the Duplicate / Triplicate pages.' }],
@@ -60,6 +61,7 @@ export default function Settings() {
         <nav className="settings-nav" aria-label="Settings sections">
           <a href="#my-password"><Icon name="lock" size={17} />My password</a>
           {isAdmin && GROUPS.map(([t], i) => <a key={t} href={`#${slug(t)}`}><Icon name={ICONS[i]} size={17} />{t.replace(/ \(.*\)$/, '')}</a>)}
+          {isAdmin && <a href="#e-way-bill-connection"><Icon name="truck" size={17} />E-way bill connection</a>}
         </nav>
         <div style={{ minWidth: 0 }}>
           <ChangePassword />
@@ -76,7 +78,7 @@ export default function Settings() {
                           : o.lang_select ? <Select value={f[k] || 'both'} onChange={set(k)}><option value="both">Both – ગુજરાતી with English below</option><option value="gu">Gujarati only (ગુજરાતી)</option><option value="en">English only</option></Select>
                           : o.copies_select ? <Select value={String(f[k] || '1')} onChange={set(k)}><option value="1">1 – Original for Recipient</option><option value="2">2 – Original + Duplicate for Transporter</option><option value="3">3 – Original + Duplicate + Triplicate for Supplier</option></Select>
                           : o.area ? <textarea rows={o.rows || 3} value={f[k] || ''} onChange={set(k)} />
-                          : <input value={f[k] || ''} onChange={set(k)} lang={o.lang} />}
+                          : <input value={f[k] || ''} onChange={set(k)} lang={o.lang} maxLength={o.maxLength} />}
                         {o.hint && <span className="hint">{o.hint}</span>}
                       </label>
                     ))}
@@ -87,6 +89,7 @@ export default function Settings() {
               <div className="save-bar"><span>Company settings are printed on every new bill.</span><button className="btn btn-primary" disabled={busy}><Icon name="check" size={17} /> {busy ? 'Saving…' : 'Save settings'}</button></div>
             </form>
           )}
+          {isAdmin && <EwbConnection />}
         </div>
       </div>
     </>

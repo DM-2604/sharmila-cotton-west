@@ -1,7 +1,7 @@
 // Sharmila Cotton West — API (Cloudflare Worker + D1 + optional R2 for images)
 import { HttpError, json, body, required, financialYear, istToday, slugify, corsHeaders, hashPassword, verifyPassword, signJwt, verifyJwt } from './util.js';
 import { getSettings, setSettingsCache, getBill, createBill, updateBill, listBills, exportBills, dashboard } from './bills.js';
-import { generateEwayBill, saveEwayBill, eWayJson } from './ewaybill.js';
+import { generateEwayBill, saveEwayBill, eWayJson, checkEway, getEwbConfig, saveEwbConfig, testEwbConnection } from './ewaybill.js';
 import { suggest, ensureBilingual, isGujarati, learn } from './translit.js';
 
 const PUBLIC_SETTING_KEYS = ['company_name', 'company_name_gu', 'tagline', 'address', 'city', 'state', 'pincode', 'phone', 'email', 'gstin', 'maps_url', 'about', 'whatsapp'];
@@ -231,6 +231,14 @@ add('PUT', '/api/settings', true, async (env, { req, user }) => {
   adminOnly(user);
   const b = await body(req);
   const changes = Object.fromEntries(Object.entries(b).filter(([k]) => /^[a-z_]{2,40}$/.test(k)).map(([k, v]) => [k, v == null ? '' : String(v)]));
+  if ('bill_prefix' in changes) {
+    // Keeps every invoice number within 16 characters (see billPrefixFor in bills.js).
+    changes.bill_prefix = changes.bill_prefix.trim().toUpperCase();
+    if (!/^[A-Z0-9-]{1,5}$/.test(changes.bill_prefix)) throw new HttpError(400, 'Bill number prefix: 1 to 5 letters or digits (e.g. SCW), so invoice numbers stay within 16 characters.');
+  }
+  if ('bill_start_no' in changes && changes.bill_start_no.trim() && !/^\d{1,4}$/.test(changes.bill_start_no.trim())) {
+    throw new HttpError(400, 'Next invoice number must be a number from 1 to 9999.');
+  }
   // The start number applies to the financial year in which it is set; the next year numbers from 0001 again.
   if ('bill_start_no' in changes) {
     const cur = await getSettings(env, { fresh: true });
@@ -311,6 +319,11 @@ add('DELETE', '/api/bills/:id', true, async (env, { params, user }) => {
 add('POST', '/api/bills/:id/eway-bill', true, (env, { params }) => generateEwayBill(env, params.id));
 add('PUT', '/api/bills/:id/eway-bill', true, (env, { req, params }) => saveEwayBill(env, req, params.id));
 add('GET', '/api/bills/:id/eway-json', true, (env, { params }) => eWayJson(env, params.id));
+add('GET', '/api/bills/:id/eway-check', true, (env, { params }) => checkEway(env, params.id));
+// E-way bill connection (admin only). Secrets are write-only.
+add('GET', '/api/eway/config', true, async (env, { user }) => { adminOnly(user); return json(await getEwbConfig(env)); });
+add('PUT', '/api/eway/config', true, (env, { req, user }) => { adminOnly(user); return saveEwbConfig(env, req); });
+add('POST', '/api/eway/test', true, (env, { req, user }) => { adminOnly(user); return testEwbConnection(env, req); });
 
 export default {
   async fetch(req, env) {

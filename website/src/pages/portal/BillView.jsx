@@ -23,7 +23,9 @@ export default function BillView() {
   const { data: bill, error, loading, setData, reload } = useApi(`/api/bills/${id}`);
   const settings = useApi('/api/settings');
   const [busy, setBusy] = useState('');
-  const [ewbErrors, setEwbErrors] = useState(null);
+  const [ewbErrors, setEwbErrors] = useState(null);   // { errors, warnings } when not eligible
+  const [ewbConfirm, setEwbConfirm] = useState(null); // { warnings, mode } before creating
+  const [ewbTest, setEwbTest] = useState(null);       // sandbox result
   const [jsonDialog, setJsonDialog] = useState(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   usePortalTitle(bill ? `Bill ${bill.bill_no}` : 'Bill');
@@ -44,16 +46,29 @@ export default function BillView() {
   const cancel = () => run('cancel', async () => { setData(await api(`/api/bills/${id}/cancel`, { method: 'POST', body: { ewb_cancelled: bill.eway_status === 'generated' } })); setConfirmCancel(false); toast('Bill cancelled'); });
   const remove = () => run('del', async () => { if (!window.confirm('Delete this draft permanently?')) return; await api(`/api/bills/${id}`, { method: 'DELETE' }); toast('Draft deleted'); nav('/portal/bills', { replace: true }); });
 
+  // Step 1: check everything the e-way bill needs. Not eligible → list what to fix; warnings or a live
+  // connection → confirm first; otherwise create straight away.
   const createEwb = () => run('ewb', async () => {
-    setEwbErrors(null);
+    setEwbErrors(null); setEwbTest(null);
+    const c = await api(`/api/bills/${id}/eway-check`);
+    if (!c.eligible) { setEwbErrors(c); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (c.warnings.length || c.mode !== 'off') { setEwbConfirm(c); return; }
+    await generateEwb();
+  });
+  async function generateEwb() {
     try {
       const r = await api(`/api/bills/${id}/eway-bill`, { method: 'POST' });
-      if (r.mode === 'api') { setData(r.bill); toast(`E-way bill ${ewb(r.eway_bill_no)} generated`); }
+      setEwbConfirm(null);
+      if (r.mode === 'sandbox') setEwbTest(r);
+      else if (r.mode === 'api') { setData(r.bill); toast(`E-way bill ${ewb(r.eway_bill_no)} generated`); }
       else { downloadJson(r.json, r.filename); setJsonDialog({ filename: r.filename, portal: r.portal }); reload(); }
     } catch (e) {
-      if (e.status === 422 && e.data?.errors) setEwbErrors(e.data.errors); else throw e;
+      setEwbConfirm(null);
+      if (e.status === 422 && e.data) setEwbErrors({ errors: e.data.issues || (e.data.errors || []).map(m => ({ section: '', message: m })), warnings: e.data.warnings || [] });
+      else throw e;
     }
-  });
+  }
+  const confirmEwb = () => run('ewb', generateEwb);
   const redownload = () => run('json', async () => { downloadJson(await api(`/api/bills/${id}/eway-json`), `EWB-${bill.bill_no.replace(/\//g, '-')}.json`); });
 
   const ewbState = bill.status === 'cancelled' ? 'cancelled' : bill.eway_status === 'generated' ? 'done' : (bill.total >= 50000 && bill.status === 'final') ? 'warn' : '';
@@ -80,14 +95,33 @@ export default function BillView() {
       </div>
 
       {ewbErrors && (
-        <div className="alert alert-error no-print" role="alert" style={{ marginBottom: 18 }}>
-          <b>The e-way bill cannot be created yet. Please fix:</b>
-          <ul>{ewbErrors.map(e => <li key={e}>{e}</li>)}</ul>
-          <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {!locked && <Link className="btn btn-ghost btn-sm" to={`/portal/bills/${id}/edit`}>Edit bill</Link>}
-            {isAdmin && <Link className="btn btn-ghost btn-sm" to="/portal/settings">Company settings</Link>}
-          </div>
+        <div className="alert alert-error no-print ewb-check" role="alert" style={{ marginBottom: 18 }}>
+          <b>Not eligible for an e-way bill yet. {ewbErrors.errors.length} thing{ewbErrors.errors.length === 1 ? '' : 's'} to fix:</b>
+          <EwbIssues list={ewbErrors.errors} id={id} locked={locked} isAdmin={isAdmin} />
+          {ewbErrors.warnings?.length > 0 && <><b style={{ display: 'block', marginTop: 10 }}>Also note:</b><EwbIssues list={ewbErrors.warnings} id={id} locked={locked} isAdmin={isAdmin} /></>}
+          <div style={{ marginTop: 10 }}><button className="btn btn-ghost btn-sm" onClick={() => setEwbErrors(null)}>Close</button></div>
         </div>
+      )}
+      {ewbConfirm && (
+        <Modal title={ewbConfirm.mode === 'production' ? 'Create a LIVE e-way bill?' : ewbConfirm.mode === 'sandbox' ? 'Create a TEST e-way bill?' : 'Create the e-way bill JSON?'}
+          onClose={() => setEwbConfirm(null)}
+          footer={<><button className="btn btn-ghost" onClick={() => setEwbConfirm(null)}>Back</button>
+            <button className="btn btn-primary" onClick={confirmEwb} disabled={busy === 'ewb'}>{busy === 'ewb' ? 'Working…' : 'Continue'}</button></>}>
+          <div className="ewb-check">
+            <p style={{ marginTop: 0 }}>All required details are present.{' '}
+              {ewbConfirm.mode === 'production' ? 'This creates a real e-way bill on the government system and saves its number on this bill.'
+                : ewbConfirm.mode === 'sandbox' ? 'This uses the provider’s test system. The test number is not saved on the bill.'
+                : 'You will get a JSON file to upload on ewaybillgst.gov.in.'}</p>
+            {ewbConfirm.warnings.length > 0 && <><b>Please check:</b><EwbIssues list={ewbConfirm.warnings} id={id} locked={locked} isAdmin={isAdmin} /></>}
+          </div>
+        </Modal>
+      )}
+      {ewbTest && (
+        <Modal title="Test e-way bill created (sandbox)" onClose={() => setEwbTest(null)}
+          footer={<button className="btn btn-primary" onClick={() => setEwbTest(null)}>OK</button>}>
+          <p style={{ marginTop: 0 }}>Test EWB number: <b className="ewb-no">{ewb(ewbTest.eway_bill_no)}</b></p>
+          <p className="muted">{ewbTest.note}</p>
+        </Modal>
       )}
 
       <div className="bv-layout">
@@ -194,4 +228,20 @@ function EwbDialog({ id, info, onClose, onSaved }) {
       </form>
     </Modal>
   );
+}
+
+const FIX = { settings: ['Company settings', '/portal/settings', true], bill: ['Edit bill', 'edit', false], customer: ['Edit bill (customer details)', 'edit', false], product: ['Products', '/portal/products', false] };
+/** E-way bill check results grouped by section, each with a link to where it is fixed. */
+function EwbIssues({ list, id, locked, isAdmin }) {
+  const groups = list.reduce((g, i) => ((g[i.section || 'Other'] ||= []).push(i), g), {});
+  return Object.entries(groups).map(([section, items]) => (
+    <div key={section}>
+      <h4>{section}</h4>
+      <ul>{items.map((i, k) => {
+        const f = FIX[i.fix];
+        const to = f && (f[1] === 'edit' ? (locked ? null : `/portal/bills/${id}/edit`) : f[1]);
+        return <li key={k}>{i.message}{to && (!f[2] || isAdmin) && <Link className="fix" to={to}>{f[0]} →</Link>}</li>;
+      })}</ul>
+    </div>
+  ));
 }

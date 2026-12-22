@@ -113,17 +113,53 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   // ---------- e-way bill ----------
   Future<void> _createEway() async {
     final bill = _bill!;
+    // 1) Check everything the e-way bill needs.
+    EwayCheck? check;
+    try {
+      check = await runBusyThrowing(() => _bills.checkEway(bill.id));
+    } catch (e) {
+      if (mounted) showSnack(context, errorText(e), error: true);
+      return;
+    }
+    if (!mounted || check == null) return;
+    if (!check.eligible) {
+      _showEwayErrors(check.errors, check.warnings);
+      return;
+    }
+    // 2) Warnings, or a live/test connection: confirm first.
+    if (check.warnings.isNotEmpty || check.mode != 'off') {
+      if (await _confirmEway(check) != true || !mounted) return;
+    }
+    // 3) Create.
     EwayResult? r;
     try {
       r = await runBusyThrowing(() => _bills.createEway(bill.id));
     } on EwayValidationException catch (e) {
-      if (mounted) _showEwayErrors(e.errors);
+      if (mounted) _showEwayErrors(e.errors, e.warnings);
       return;
     } catch (e) {
       if (mounted) showSnack(context, errorText(e), error: true);
       return;
     }
     if (!mounted || r == null) return;
+    if (r.mode == 'sandbox') {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          icon: const Icon(Icons.science_outlined, color: AppColors.sand, size: 40),
+          title: Text('Test e-way bill created (sandbox)'.tr),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            SelectableText(Fmt.ewb(r!.ewayBillNo),
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Text('This is a test number from the sandbox. It is not real and was not saved on the bill.'.tr,
+                textAlign: TextAlign.center),
+          ]),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text('OK'.tr))],
+        ),
+      );
+      return;
+    }
     if (r.mode == 'api') {
       if (r.bill != null) setState(() => _bill = r!.bill);
       await showDialog<void>(
@@ -301,33 +337,50 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     if (b != null) setState(() => _bill = b);
   }
 
-  void _showEwayErrors(List<String> errors) => showDialog<void>(
+  static const _warnText = Color(0xFF8A5A12); // dark amber: readable on white (sand is decorative only)
+
+  /// Issues grouped by section (Company / Customer / Items / Transport …).
+  Widget _issueList(List<EwayIssue> list, Color color) {
+    final groups = <String, List<EwayIssue>>{};
+    for (final i in list) {
+      (groups[i.section.isEmpty ? 'Other' : i.section] ??= []).add(i);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final g in groups.entries) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          child: Text(g.key.tr.toUpperCase(), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: color, letterSpacing: .5)),
+        ),
+        for (final i in g.value)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('•  ', style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+              Expanded(child: Text(i.message)),
+            ]),
+          ),
+      ],
+    ]);
+  }
+
+  void _showEwayErrors(List<EwayIssue> errors, [List<EwayIssue> warnings = const []]) => showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
       icon: const Icon(Icons.error_outline, color: AppColors.rose, size: 36),
-      title: Text('Fix these before the e-way bill'.tr),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final e in errors)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '•  ',
-                    style: TextStyle(color: AppColors.rose, fontWeight: FontWeight.w700),
-                  ),
-                  Expanded(child: Text(e)),
-                ],
-              ),
-            ),
-        ],
+      title: Text('Not eligible for an e-way bill yet'.tr),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('{n} thing(s) to fix:'.trf({'n': '${errors.length}'}), style: const TextStyle(fontWeight: FontWeight.w700)),
+          _issueList(errors, AppColors.rose),
+          if (warnings.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('Also note:'.tr, style: const TextStyle(fontWeight: FontWeight.w700)),
+            _issueList(warnings, _warnText),
+          ],
+        ]),
       ),
       actions: [
-        if (_bill?.canEdit ?? false)
+        if ((_bill?.canEdit ?? false) && errors.any((e) => e.fix == 'bill' || e.fix == 'customer'))
           TextButton(
             onPressed: () {
               Navigator.pop(c);
@@ -336,6 +389,37 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             child: Text('Edit bill'.tr),
           ),
         FilledButton(onPressed: () => Navigator.pop(c), child: Text('OK'.tr)),
+      ],
+    ),
+  );
+
+  Future<bool?> _confirmEway(EwayCheck c) => showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      icon: Icon(c.mode == 'production' ? Icons.local_shipping : Icons.fact_check_outlined,
+          color: c.mode == 'production' ? AppColors.rose : AppColors.sage, size: 36),
+      title: Text(c.mode == 'production'
+          ? 'Create a LIVE e-way bill?'.tr
+          : c.mode == 'sandbox'
+              ? 'Create a TEST e-way bill?'.tr
+              : 'Create the e-way bill JSON?'.tr),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(c.mode == 'production'
+              ? 'All required details are present. This creates a real e-way bill on the government system.'.tr
+              : c.mode == 'sandbox'
+                  ? 'All required details are present. This uses the test system; the number is not saved.'.tr
+                  : 'All required details are present. You will get a JSON file to upload on the portal.'.tr),
+          if (c.warnings.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text('Please check:'.tr, style: const TextStyle(fontWeight: FontWeight.w700)),
+            _issueList(c.warnings, _warnText),
+          ],
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: Text('Back'.tr)),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: Text('Continue'.tr)),
       ],
     ),
   );

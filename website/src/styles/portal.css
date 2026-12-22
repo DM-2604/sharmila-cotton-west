@@ -1019,3 +1019,21 @@ a.stat:hover { transform: translateY(-2px); box-shadow: var(--sh-3); }
 .imgf-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .imgf-link { background: none; border: 0; padding: 4px 0; color: var(--sage); font: inherit; font-weight: 600; font-size: .88rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .imgf-remove { color: var(--rose) !important; }
+
+/* Settings → E-way bill connection */
+.ewb-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.ewb-mode { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: start; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; background: #fff; transition: border-color .15s, background .15s; }
+.ewb-mode input { grid-row: span 2; margin-top: 3px; accent-color: var(--sage); }
+.ewb-mode span { font-size: .82rem; color: var(--muted); grid-column: 2; }
+.ewb-mode.on { border-color: var(--sage); background: var(--sage-100); }
+.ewb-mode.production.on { border-color: #C0392B; background: #FBEFEE; }
+.ewb-env { border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px 16px; margin: 0 0 14px; opacity: .85; }
+.ewb-env.active { opacity: 1; border-color: var(--sage); }
+.ewb-env legend { font-weight: 700; padding: 0 6px; }
+.linkish { border: 0; background: none; padding: 0; color: var(--sage-600, #3E6152); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Bill → e-way bill check */
+.ewb-check h4 { margin: 12px 0 4px; font-size: .86rem; text-transform: uppercase; letter-spacing: .06em; }
+.ewb-check ul { margin: 0 0 4px; padding-left: 20px; }
+.ewb-check li { margin: 3px 0; }
+.ewb-check .fix { margin-left: 6px; font-size: .82rem; }
