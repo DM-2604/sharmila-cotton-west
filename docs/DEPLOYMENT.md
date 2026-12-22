@@ -38,4 +38,6 @@ flutter build apk --release --dart-define=API_URL=https://scw-api.<subdomain>.wo
 For a Play Store release, create an upload keystore and configure `android/key.properties` (see mobile_app/README.md).
 
 ## Backups
+Automatic nightly backup to Google Drive (23:50 IST): see [BACKUP.md](BACKUP.md).
+
 `npx wrangler d1 export scw-db --remote --output backup-YYYY-MM-DD.sql`. Run it weekly. D1 Time Travel also allows point-in-time restore (7 days on the free plan, 30 on paid).

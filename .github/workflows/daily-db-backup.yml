@@ -1,0 +1,49 @@
+# Nightly backup of the live database to Google Drive at 23:50 India time (18:20 UTC).
+# GitHub may start scheduled runs a few minutes late. "Run workflow" on the Actions tab runs it at once.
+# Repository secrets needed (Settings → Secrets and variables → Actions), see docs/BACKUP.md:
+#   CLOUDFLARE_API_TOKEN   token with "D1: Edit" on the account
+#   CLOUDFLARE_ACCOUNT_ID  Cloudflare account ID
+#   RCLONE_CONFIG          contents of your rclone.conf (Google Drive remote named "gdrive")
+name: Daily DB backup to Google Drive
+
+on:
+  schedule:
+    - cron: '20 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install wrangler
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
+      - name: Install rclone
+        run: curl -fsSL https://rclone.org/install.sh | sudo bash
+      - name: Write rclone config
+        env:
+          RCLONE_CONFIG_CONTENT: ${{ secrets.RCLONE_CONFIG }}
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONFIG_CONTENT" > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+      - name: Export and upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RETENTION_DAYS: '0'
+        run: backend/scripts/backup-to-drive.sh
