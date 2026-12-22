@@ -1,6 +1,6 @@
 // Small fetch wrapper for the SCW API.
 import { cleanPayload } from './text.js';
-export const API_BASE = String(import.meta.env.VITE_API_URL || 'https://sharmila-cotton-west-backend-nine.vercel.app').replace(/\/+$/, '');
+export const API_BASE = String(import.meta.env.VITE_API_URL || 'https://scw-api.sharmila-cotton.workers.dev').replace(/\/+$/, '');
 
 const TOKEN_KEY = 'scw_token';
 export const tokenStore = {

@@ -18,7 +18,7 @@ migrations_dir = "migrations"
 # Live: run `npx wrangler kv namespace create scw-images` and paste the id it prints below.
 [[kv_namespaces]]
 binding = "IMAGES_KV"
-id = "REPLACE_WITH_ID_FROM_wrangler_kv_namespace_create"
+id = "b3e8df1b3f90424892e34516c7139ad3"   # scw-images (same store the Vercel API uses)
 
 # Alternative: R2 (needs R2 enabled in the dashboard). If both are set, R2 is used.
 # [[r2_buckets]]

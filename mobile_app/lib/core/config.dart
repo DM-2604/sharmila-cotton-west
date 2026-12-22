@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AppConfig extends ChangeNotifier {
   static const defaultApiUrl = String.fromEnvironment(
     'API_URL',
-    defaultValue: 'https://sharmila-cotton-west-backend-nine.vercel.app',
+    defaultValue: 'https://scw-api.sharmila-cotton.workers.dev',
   );
   static const _kApiUrl = 'api_url';
 

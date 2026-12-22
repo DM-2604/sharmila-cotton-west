@@ -9,7 +9,7 @@ services:
     pullRequestPreviewsEnabled: false
     envVars:
       - key: VITE_API_URL
-        value: https://sharmila-cotton-west-backend-nine.vercel.app
+        value: https://scw-api.sharmila-cotton.workers.dev
       - key: NODE_VERSION
         value: "20"
     headers:
