@@ -424,3 +424,7 @@ html.nav-open { overflow: hidden; }
 :lang(gu) .eyebrow, :lang(gu) .ph-eyebrow, :lang(gu) .hp-hero__pill, :lang(gu) .hp-block__num,
 :lang(gu) .ft__heading, :lang(gu) .hp-story__label { font-size: .86rem; }
 :lang(gu) .pg-cinfo-row small, :lang(gu) .pg-form .field > span, :lang(gu) .pc__soon { font-size: .84rem; }
+
+/* Open mobile menu: no backdrop-filter on the header. A backdrop-filter makes the header the containing block
+   for position:fixed children, which squeezed the full-screen drawer into the 72px header strip. */
+.nh.nh--open { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; }
