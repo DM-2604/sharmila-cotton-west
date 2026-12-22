@@ -575,3 +575,8 @@ const Map<String, String> _gu = {
   'E-way JSON': 'ઇ-વે JSON',
   'E-way cancelled': 'ઇ-વે રદ',
 };
+
+/// Letter-spacing that is safe for Gujarati: extra or negative tracking pulls the parts of a Gujarati
+/// conjunct/vowel sign apart (looks like a space inside the word), so it is 0 whenever Gujarati is shown.
+double tracking(double v, [String? text]) =>
+    (AppLang.instance.isGujarati || (text != null && RegExp(r'[\u0A80-\u0AFF]').hasMatch(text))) ? 0 : v;

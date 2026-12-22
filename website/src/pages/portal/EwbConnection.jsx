@@ -76,7 +76,7 @@ export default function EwbConnection() {
       </div>
 
       {mode === 'off' && (
-        <p className="hint ewb-offnote">No login needed. “Create e-way bill” gives a JSON file to upload on ewaybillgst.gov.in yourself.</p>
+        <p className="ewb-offnote"><Icon name="check" size={16} /> No login needed. “Create e-way bill” gives a JSON file to upload on ewaybillgst.gov.in yourself.</p>
       )}
 
       {ENVS.filter(([e]) => e === mode).map(([e, title]) => {

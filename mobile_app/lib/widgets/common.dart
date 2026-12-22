@@ -95,7 +95,7 @@ class EmptyState extends StatelessWidget {
             const SizedBox(height: 18),
             Text(title.tr,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: AppColors.ink)),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: tracking(-0.3), color: AppColors.ink)),
             if (message != null) ...[
               const SizedBox(height: 6),
               Text(message!.tr, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, height: 1.4)),
@@ -246,7 +246,7 @@ class SectionTitle extends StatelessWidget {
         child: Row(children: [
           Expanded(
             child: Text(text.tr,
-                style: const TextStyle(fontSize: 15, letterSpacing: -0.2, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                style: TextStyle(fontSize: 15, letterSpacing: tracking(-0.2), fontWeight: FontWeight.w800, color: AppColors.ink)),
           ),
           ?trailing,
         ]),

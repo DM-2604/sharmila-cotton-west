@@ -33,7 +33,7 @@ class SplashScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text('Himatnagar · Gujarat'.tr,
-                  textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 12, letterSpacing: 1.5)),
+                  textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 12, letterSpacing: tracking(1.5))),
             ]),
           ),
         ]),

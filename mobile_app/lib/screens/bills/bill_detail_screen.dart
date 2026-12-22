@@ -398,7 +398,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     String join(List<Object?> xs, [String sep = ' – ']) => xs.map(s).where((e) => e.isNotEmpty).join(sep);
     Widget head(String x) => Padding(
           padding: const EdgeInsets.only(top: 10, bottom: 2),
-          child: Text(x.tr.toUpperCase(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.muted, letterSpacing: .6)),
+          child: Text(x.tr.toUpperCase(), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.muted, letterSpacing: tracking(.6))),
         );
     Widget row(String k, String val, {bool strong = false}) => val.isEmpty ? const SizedBox.shrink() : InfoRow(k.tr, val, strong: strong);
     final items = (p['items'] as List? ?? const []).whereType<Map>().toList();
@@ -482,7 +482,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       for (final g in groups.entries) ...[
         Padding(
           padding: const EdgeInsets.only(top: 8, bottom: 4),
-          child: Text(g.key.tr.toUpperCase(), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: color, letterSpacing: .5)),
+          child: Text(g.key.tr.toUpperCase(), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: color, letterSpacing: tracking(.5))),
         ),
         for (final i in g.value)
           Padding(
@@ -710,7 +710,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   Expanded(
                     child: Text(
                       b.hasTax ? 'TAX INVOICE'.tr : 'INVOICE'.tr,
-                      style: const TextStyle(color: Colors.white, letterSpacing: 2, fontSize: 12, fontWeight: FontWeight.w700),
+                      style: TextStyle(color: Colors.white, letterSpacing: tracking(2), fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                   ),
                   Text(Fmt.date(b.billDate), style: const TextStyle(color: Colors.white70)),
@@ -807,7 +807,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 const Divider(height: 18),
                 Text(
                   'SHIP TO'.tr,
-                  style: const TextStyle(fontSize: 11, letterSpacing: 1.2, color: AppColors.sage, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 11, letterSpacing: tracking(1.2), color: AppColors.sage, fontWeight: FontWeight.w800),
                 ),
                 Text(b.shipTo),
                 Text(

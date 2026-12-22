@@ -54,17 +54,17 @@ export default function Settings() {
       setF(saved); setBase(saved); toast('Settings saved');
     } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   }
-  const ICONS = ['building', 'external', 'wallet', 'bill'];
+  const ICONS = ['building', 'globe', 'wallet', 'bill'];
   const slug = t => t.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
   return (
     <>
       <PageHead title="Settings" sub={isAdmin ? 'Company details printed on bills, website text and your password.' : 'Your password.'} />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
-          <a href="#my-password"><Icon name="lock" size={17} />My password</a>
+          <a href="#my-password"><Icon name="lock" size={17} />{isAdmin ? 'Admin login' : 'My password'}</a>
           {isAdmin && GROUPS.map(([t], i) => <a key={t} href={`#${slug(t)}`}><Icon name={ICONS[i]} size={17} />{t.replace(/ \(.*\)$/, '')}</a>)}
           {isAdmin && <a href="#e-way-bill-connection"><Icon name="truck" size={17} />E-way bill connection</a>}
-          {isAdmin && <a href="#google-drive-backup"><Icon name="download" size={17} />Google Drive backup</a>}
+          {isAdmin && <a href="#google-drive-backup"><Icon name="cloud" size={17} />Google Drive backup</a>}
         </nav>
         <div style={{ minWidth: 0 }}>
           <ChangePassword />
@@ -122,7 +122,7 @@ function ChangePassword() {
     <form className="card" onSubmit={save} id="my-password">
       <div className="card-title"><div className="sec-head"><span className="sec-ic"><Icon name="lock" size={19} /></span><div><h2>Admin login</h2><p>Logged in as <b>{user?.username}</b>. Change the login ID or password; leave New password blank to keep it.</p></div></div></div>
       <div className="form-grid-3 pw-grid">
-        <label className="field"><span>Login ID (email)</span><input value={f.new_username} onChange={set('new_username')} autoComplete="username" inputMode="email" /></label>
+        <label className="field"><span>Login ID</span><input value={f.new_username} onChange={set('new_username')} autoComplete="username" autoCapitalize="none" spellCheck="false" /></label>
         <label className="field"><span>Current password</span><PasswordInput value={f.old_password} onChange={set('old_password')} autoComplete="current-password" required={false} /></label>
         <label className="field"><span>New password</span><PasswordInput value={f.new_password} onChange={set('new_password')} autoComplete="new-password" required={false} /></label>
       </div>

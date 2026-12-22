@@ -233,3 +233,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop  { from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(.97); } }
 @keyframes spin { to   { transform: rotate(360deg); } }
+
+/* Gujarati: never add or remove letter-spacing. Tracking separates the parts of conjuncts and vowel signs,
+   which looks like a space inside the word. */
+:lang(gu), [lang="gu"], [lang="gu"] * { letter-spacing: 0 !important; }

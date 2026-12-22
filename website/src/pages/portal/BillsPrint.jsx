@@ -12,7 +12,7 @@ export default function BillsPrint() {
   const ids = (sp.get('ids') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 100);
   const [state, setState] = useState({ bills: null, settings: null, err: '' });
   useEffect(() => {
-    document.title = `Print ${ids.length} bills · SCW Portal`;
+    document.title = `Print ${ids.length} bills · Sharmila Cotton West`;
     Promise.all([api('/api/settings'), ...ids.map(id => api(`/api/bills/${id}`))])
       .then(([settings, ...bills]) => setState({ settings, bills }))
       .catch(e => setState({ err: e.message }));

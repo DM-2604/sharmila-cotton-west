@@ -11,7 +11,7 @@ const NAV = [
   ['/portal/inquiries', 'Enquiries', 'inbox'],
 ];
 
-export function usePortalTitle(t) { useEffect(() => { document.title = `${t} · SCW Portal`; }, [t]); }
+export function usePortalTitle(t) { useEffect(() => { document.title = `${t} · Sharmila Cotton West`; }, [t]); }
 
 export function RequireAuth({ children }) {
   const { user, checking } = useAuth();
@@ -96,8 +96,8 @@ export default function PortalLayout() {
       {open && <div className="scrim no-print" onClick={() => setOpen(false)} />}
       <aside className={`sidebar no-print ${open ? 'open' : ''}`} aria-label="Main menu">
         <div className="side-brand">
-          <Link to="/portal" className="side-brand-link" title="SCW Panel"><BrandTile size={38} />
-            <span className="side-brand-text"><b>SCW Panel</b><small>Sharmila Cotton West</small></span></Link>
+          <Link to="/portal" className="side-brand-link" title="Sharmila Cotton West – Admin panel"><BrandTile size={38} />
+            <span className="side-brand-text"><b>Sharmila Cotton West</b><small>Admin panel</small></span></Link>
           <button className="icon-btn side-close" onClick={() => setOpen(false)} aria-label="Close menu"><Icon name="close" size={20} /></button>
         </div>
         <nav className="side-nav" aria-label="Portal">

@@ -54,7 +54,7 @@ export default function Login() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
-  useEffect(() => { document.title = 'Log in · SCW Portal'; api('/api/auth/status', { auth: false }).then(r => setNeedsSetup(!!r.needs_setup)).catch(() => {}); }, []);
+  useEffect(() => { document.title = 'Log in · Sharmila Cotton West'; api('/api/auth/status', { auth: false }).then(r => setNeedsSetup(!!r.needs_setup)).catch(() => {}); }, []);
   if (needsSetup) return <Navigate to="/portal/setup" replace />;
   if (user) return <Navigate to={loc.state?.from || '/portal'} replace />;
   async function submit(e) {
@@ -83,7 +83,7 @@ export function Setup() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
-  useEffect(() => { document.title = 'First-time setup · SCW Portal'; api('/api/auth/status', { auth: false }).then(setStatus).catch(e => setErr(e.message)); }, []);
+  useEffect(() => { document.title = 'First-time setup · Sharmila Cotton West'; api('/api/auth/status', { auth: false }).then(setStatus).catch(e => setErr(e.message)); }, []);
   if (user) return <Navigate to="/portal" replace />;
   if (status && !status.needs_setup) return <Navigate to="/portal/login" replace />;
   const set = k => e => setF({ ...f, [k]: e.target.value });

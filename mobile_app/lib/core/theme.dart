@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'i18n.dart';
+
 /// Brand palette "Cloud & Sage" — see docs/COLOR_PALETTE.md.
 class AppColors {
   AppColors._();
@@ -101,7 +103,7 @@ class AppTheme {
           fontFamily: AppFonts.heading,
           fontWeight: weight,
           color: AppColors.ink,
-          letterSpacing: -0.02 * (s.fontSize ?? 20),
+          letterSpacing: tracking(-0.02 * (s.fontSize ?? 20)),
         );
 
     final text = base.textTheme.apply(bodyColor: AppColors.ink, displayColor: AppColors.ink).copyWith(
@@ -116,20 +118,20 @@ class AppTheme {
     final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.field));
     return base.copyWith(
       textTheme: text,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: AppColors.cloud,
         foregroundColor: AppColors.ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        iconTheme: IconThemeData(color: AppColors.forest),
-        actionsIconTheme: IconThemeData(color: AppColors.forest),
+        iconTheme: const IconThemeData(color: AppColors.forest),
+        actionsIconTheme: const IconThemeData(color: AppColors.forest),
         titleTextStyle: TextStyle(
           fontFamily: AppFonts.heading, fontFamilyFallback: _gu,
           fontWeight: FontWeight.w800,
           fontSize: 21,
-          letterSpacing: -0.4,
+          letterSpacing: tracking(-0.4),
           color: AppColors.ink,
         ),
       ),
@@ -236,8 +238,8 @@ class AppTheme {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        titleTextStyle: const TextStyle(
-            fontFamily: AppFonts.heading, fontFamilyFallback: _gu, fontWeight: FontWeight.w800, fontSize: 20, letterSpacing: -0.4, color: AppColors.ink),
+        titleTextStyle: TextStyle(
+            fontFamily: AppFonts.heading, fontFamilyFallback: _gu, fontWeight: FontWeight.w800, fontSize: 20, letterSpacing: tracking(-0.4), color: AppColors.ink),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,

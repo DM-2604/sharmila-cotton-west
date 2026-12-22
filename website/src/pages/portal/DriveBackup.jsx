@@ -76,7 +76,7 @@ export default function DriveBackup() {
 
   return (
     <section className="card" id="google-drive-backup" style={{ marginTop: 18 }}>
-      <div className="card-title"><div className="sec-head"><span className="sec-ic"><Icon name="download" size={19} /></span>
+      <div className="card-title"><div className="sec-head"><span className="sec-ic"><Icon name="cloud" size={19} /></span>
         <div><h2>Google Drive backup</h2><p>The whole database (bills, customers, products, settings, users) is saved to Google Drive. {cfg.schedule}, plus “Back up now” at any time.</p></div></div></div>
 
       {flash && <div className={`alert ${flash.ok ? 'alert-ok' : 'alert-error'}`} style={{ marginBottom: 14 }}>{flash.message}</div>}

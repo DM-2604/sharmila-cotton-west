@@ -214,7 +214,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Text('Monthly sales'.tr, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: -0.2)),
+                  child: Text('Monthly sales'.tr, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: tracking(-0.2))),
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
