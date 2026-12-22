@@ -6,7 +6,7 @@
 #   3. Uploads it to Google Drive with rclone:  <DRIVE_DIR>/YYYY/MM/<file>
 #   4. Optionally deletes Drive backups older than RETENTION_DAYS (0 = keep everything)
 #
-# Runs every night at 23:50 IST from .github/workflows/daily-db-backup.yml, or on any computer.
+# Optional manual backup from a computer. The nightly backup runs on the server (src/backup.js).
 # Needs: Node + `npm ci` in backend/, rclone with a remote for Google Drive (see docs/BACKUP.md),
 #        and Cloudflare access (wrangler login, or CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID).
 # No passwords or tokens live in this file.

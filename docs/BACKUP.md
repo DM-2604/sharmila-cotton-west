@@ -1,65 +1,34 @@
 # Daily database backup to Google Drive
 
-Every night at **23:50 (India time)** the live database (`scw-db`: bills, customers, products, settings,
-users) is exported, compressed and uploaded to Google Drive:
+Panel → **Settings → Google Drive backup** (admin only).
 
-```
-My Drive / SCW-Backups / 2026 / 12 / scw-db-2026-12-22_2350.sql.gz
-```
+- Every day at **23:50 IST** the server (Cloudflare Worker cron `20 18 * * *`) saves the whole database
+  (bills, customers, products, settings, users) to the connected Google Drive, folder **SCW Backups**:
+  `SCW-backup_22-12-2026_23-50_IST.sql.gz` (date and time in the name, Indian time).
+- **Connect Google account** chooses which Google account's Drive keeps the backups (shown on screen).
+- **Check connection** says clearly whether it works (account, folder, free space) or what is wrong.
+- **Back up now** makes a backup at once. **Last backup** shows date/time, result, file link and size.
+- **Keep backups for (days)**: 0 keeps everything.
+- Access is limited to files the app creates (Google scope `drive.file`); it cannot read the rest of the Drive.
+- The Google client secret and the connection token are stored encrypted and never shown again.
+- Product photos are not included. Backups contain customer details: keep the Drive private.
 
-It runs on GitHub's servers (`.github/workflows/daily-db-backup.yml`), so the laptop can be off.
-Script: `backend/scripts/backup-to-drive.sh`. Product photos (KV) are not part of this backup.
-
-The backup contains customer details and password hashes: keep the Drive folder private.
-
-## One-time setup (about 15 minutes; do it yourself, never paste tokens into chats)
-
-### 1. Google Drive access (rclone)
-```bash
-sudo -v ; curl https://rclone.org/install.sh | sudo bash
-rclone config
-#   n  (new remote) → name: gdrive → storage: drive
-#   client_id / client_secret: leave empty → scope: 3 (drive.file: only files rclone creates)
-#   root_folder_id / service_account_file: empty → advanced config: n → auto config: y (browser opens, allow)
-#   shared drive: n → y (keep) → q
-rclone mkdir gdrive:SCW-Backups && rclone lsd gdrive:     # check: SCW-Backups is listed
-```
-
-### 2. Cloudflare API token
-Cloudflare dashboard → My Profile → API Tokens → Create Token → **Custom token**:
-permission **Account · D1 · Edit**, account = the one with `scw-db`. Copy the token once.
-Account ID: Cloudflare dashboard → Workers & Pages → right-hand side "Account ID".
-
-### 3. GitHub secrets
-GitHub → `DM-2604/sharmila-cotton-west` → Settings → Secrets and variables → Actions → New repository secret:
-
-| Name | Value |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | the token from step 2 |
-| `CLOUDFLARE_ACCOUNT_ID` | the account ID |
-| `RCLONE_CONFIG` | the whole output of `cat ~/.config/rclone/rclone.conf` |
-
-### 4. Test
-GitHub → Actions → **Daily DB backup to Google Drive** → Run workflow. After about a minute the file appears
-in Drive. GitHub emails the repo owner if a nightly run fails.
-
-## Run it by hand / on this laptop
-```bash
-cd ~/Videos/sharmila-cotton-west/backend && scripts/backup-to-drive.sh      # uses `wrangler login`
-```
-Laptop instead of GitHub (only runs when the laptop is on): `crontab -e` and add
-```
-50 23 * * * cd $HOME/Videos/sharmila-cotton-west/backend && ./scripts/backup-to-drive.sh >> $HOME/scw-backup.log 2>&1
-```
-
-## Keep only recent backups
-Set `RETENTION_DAYS` in the workflow (e.g. `'365'`). Default `0` keeps everything (each file is small).
+## One-time Google setup (about 10 minutes, in the Google account that keeps the backups)
+The steps are also shown in Settings under “Google app details”.
+1. console.cloud.google.com → create a project (e.g. “SCW Backup”).
+2. APIs & Services → Library → enable **Google Drive API**.
+3. OAuth consent screen → External → app name, your email → **Publish app** (“In production”).
+   In “Testing” Google ends the connection after 7 days.
+4. Credentials → Create credentials → OAuth client ID → **Web application** → Authorised redirect URI:
+   `https://scw-api.sharmila-cotton.workers.dev/api/backup/google/callback` (Settings shows the exact value).
+5. Paste Client ID and Client secret in Settings → Save → **Connect Google account** → **Check connection**.
 
 ## Restore
-```bash
-rclone copy gdrive:SCW-Backups/2026/12/scw-db-2026-12-22_2350.sql.gz .
-gunzip scw-db-2026-12-22_2350.sql.gz
-# Test first on a scratch local DB:
-npx wrangler d1 execute scw-db --local --file scw-db-2026-12-22_2350.sql
-# Restoring into the LIVE database overwrites data: ask before doing it.
-```
+1. Download the file from Drive and unzip: `gunzip SCW-backup_22-12-2026_23-50_IST.sql.gz`
+2. Test on a scratch local database first:
+   `npx wrangler d1 execute scw-db --local --file SCW-backup_22-12-2026_23-50_IST.sql`
+3. Restoring into the LIVE database overwrites data: only on purpose, after a fresh backup.
+
+## Manual backup from a computer (optional)
+`backend/scripts/backup-to-drive.sh` exports with wrangler and uploads with rclone (needs `wrangler login` and an
+rclone remote `gdrive`). Not needed for the nightly backup.

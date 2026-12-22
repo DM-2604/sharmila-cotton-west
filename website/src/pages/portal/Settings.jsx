@@ -10,6 +10,7 @@ import { PageHead } from './ui.jsx';
 import Select from '../../components/Select.jsx';
 import { PasswordInput } from './Login.jsx';
 import EwbConnection from './EwbConnection.jsx';
+import DriveBackup from './DriveBackup.jsx';
 
 const GROUPS = [
   ['Company profile', [['company_name', 'Company name (English)'], ['company_name_gu', 'કંપનીનું નામ (ગુજરાતી)', { lang: 'gu' }], ['tagline', 'Tagline'],
@@ -63,6 +64,7 @@ export default function Settings() {
           <a href="#my-password"><Icon name="lock" size={17} />My password</a>
           {isAdmin && GROUPS.map(([t], i) => <a key={t} href={`#${slug(t)}`}><Icon name={ICONS[i]} size={17} />{t.replace(/ \(.*\)$/, '')}</a>)}
           {isAdmin && <a href="#e-way-bill-connection"><Icon name="truck" size={17} />E-way bill connection</a>}
+          {isAdmin && <a href="#google-drive-backup"><Icon name="download" size={17} />Google Drive backup</a>}
         </nav>
         <div style={{ minWidth: 0 }}>
           <ChangePassword />
@@ -91,6 +93,7 @@ export default function Settings() {
             </form>
           )}
           {isAdmin && <EwbConnection />}
+          {isAdmin && <DriveBackup />}
         </div>
       </div>
     </>

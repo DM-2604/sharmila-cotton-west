@@ -2,6 +2,7 @@
 import { HttpError, json, body, required, financialYear, istToday, slugify, corsHeaders, hashPassword, verifyPassword, signJwt, verifyJwt } from './util.js';
 import { getSettings, setSettingsCache, getBill, createBill, updateBill, listBills, exportBills, dashboard } from './bills.js';
 import { generateEwayBill, saveEwayBill, eWayJson, checkEway, getEwbConfig, saveEwbConfig, testEwbConnection } from './ewaybill.js';
+import { getBackupConfig, saveBackupConfig, googleConnectUrl, googleCallback, googleDisconnect, checkBackupConnection, runBackup, scheduledBackup } from './backup.js';
 import { suggest, ensureBilingual, isGujarati, learn } from './translit.js';
 
 const PUBLIC_SETTING_KEYS = ['company_name', 'company_name_gu', 'tagline', 'address', 'city', 'state', 'pincode', 'phone', 'email', 'gstin', 'maps_url', 'about', 'whatsapp'];
@@ -328,7 +329,19 @@ add('GET', '/api/eway/config', true, async (env, { user }) => { adminOnly(user);
 add('PUT', '/api/eway/config', true, (env, { req, user }) => { adminOnly(user); return saveEwbConfig(env, req); });
 add('POST', '/api/eway/test', true, (env, { req, user }) => { adminOnly(user); return testEwbConnection(env, req); });
 
+// Google Drive backup (admin). The OAuth callback is opened by Google in the browser, so it has no login header;
+// it is protected by a signed, 15-minute state token instead.
+add('GET', '/api/backup', true, async (env, { url, user }) => { adminOnly(user); return json(await getBackupConfig(env, url.origin)); });
+add('PUT', '/api/backup', true, (env, { req, user }) => { adminOnly(user); return saveBackupConfig(env, req); });
+add('GET', '/api/backup/google/connect', true, (env, { url, user }) => { adminOnly(user); return googleConnectUrl(env, user, url.origin, url.searchParams.get('return') || ''); });
+add('GET', '/api/backup/google/callback', false, (env, { url }) => googleCallback(env, url));
+add('POST', '/api/backup/google/disconnect', true, (env, { user }) => { adminOnly(user); return googleDisconnect(env); });
+add('POST', '/api/backup/check', true, (env, { user }) => { adminOnly(user); return checkBackupConnection(env); });
+add('POST', '/api/backup/run', true, async (env, { user }) => { adminOnly(user); return json(await runBackup(env, 'manual')); });
+
 export default {
+  // Cron (wrangler.toml [triggers]): 18:20 UTC = 23:50 IST → nightly Google Drive backup.
+  async scheduled(event, env, ctx) { ctx.waitUntil(scheduledBackup(env)); },
   async fetch(req, env) {
     const cors = corsHeaders(env, req);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });

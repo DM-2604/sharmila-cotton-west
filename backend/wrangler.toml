@@ -32,3 +32,7 @@ id = "b3e8df1b3f90424892e34516c7139ad3"   # scw-images (same store the Vercel AP
 
 # Secrets (never commit): npx wrangler secret put JWT_SECRET
 # E-way bill API logins are entered in Settings → E-way bill connection (stored encrypted in D1), not here.
+
+# Nightly Google Drive backup at 23:50 IST (= 18:20 UTC). See src/backup.js.
+[triggers]
+crons = ["20 18 * * *"]
