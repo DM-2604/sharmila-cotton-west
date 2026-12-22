@@ -29,12 +29,21 @@ class EwayCheck {
   final List<EwayIssue> errors;
   final List<EwayIssue> warnings;
   final String mode; // off | sandbox | production
-  const EwayCheck(this.eligible, this.errors, this.warnings, this.mode);
+  final bool belowThreshold; // bill amount under Settings → e-way bill amount (₹50,000)
+  final num minAmount;
+  final Map<String, dynamic>? preview; // details as they will be filed
+  const EwayCheck(this.eligible, this.errors, this.warnings, this.mode,
+      {this.belowThreshold = false, this.minAmount = 50000, this.preview});
+  /// Only the amount rule fails: nothing to fix, an e-way bill is simply not needed.
+  bool get notNeeded => !eligible && belowThreshold && errors.length == 1;
   factory EwayCheck.fromJson(Map<String, dynamic> j) => EwayCheck(
         j['eligible'] == true,
         [for (final e in (j['errors'] as List? ?? const [])) EwayIssue.fromJson(e)],
         [for (final e in (j['warnings'] as List? ?? const [])) EwayIssue.fromJson(e)],
         asStr(j['mode']).isEmpty ? 'off' : asStr(j['mode']),
+        belowThreshold: j['below_threshold'] == true,
+        minAmount: (j['min_amount'] as num?) ?? 50000,
+        preview: j['preview'] is Map ? Map<String, dynamic>.from(j['preview'] as Map) : null,
       );
 }
 

@@ -55,6 +55,7 @@ const _sections = <String, List<_Field>>{
   'Bills': [
     _Field('bill_prefix', 'Bill number prefix', hint: '1–5 letters, e.g. SCW → SCW/2026-27/0001 (max. 16 characters)'),
     _Field('bill_start_no', 'Next invoice number starts from', type: TextInputType.number, hint: 'e.g. 98 → SCW/2026-27/0098'),
+    _Field('ewb_min_amount', 'E-way bill needed from (₹)', type: TextInputType.number, hint: 'Empty = ₹50,000'),
     _Field('bill_header', 'Line above "TAX INVOICE"', hint: '|| Jay Meldi Krupa ||'),
     _Field('signatory', 'Signed by', hint: 'PROPRIETOR'),
     _Field('terms', 'Terms & conditions', lines: 4, hint: 'One per line. They are numbered 1, 2, 3… on the bill.'),

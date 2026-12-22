@@ -236,6 +236,9 @@ add('PUT', '/api/settings', true, async (env, { req, user }) => {
     changes.bill_prefix = changes.bill_prefix.trim().toUpperCase();
     if (!/^[A-Z0-9-]{1,5}$/.test(changes.bill_prefix)) throw new HttpError(400, 'Bill number prefix: 1 to 5 letters or digits (e.g. SCW), so invoice numbers stay within 16 characters.');
   }
+  if ('ewb_min_amount' in changes && changes.ewb_min_amount.trim() && !/^\d{1,9}$/.test(changes.ewb_min_amount.replace(/[,\s₹]/g, ''))) {
+    throw new HttpError(400, 'E-way bill amount must be a whole number of rupees, e.g. 50000.');
+  }
   if ('bill_start_no' in changes && changes.bill_start_no.trim() && !/^\d{1,4}$/.test(changes.bill_start_no.trim())) {
     throw new HttpError(400, 'Next invoice number must be a number from 1 to 9999.');
   }

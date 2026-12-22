@@ -113,8 +113,11 @@ export function checkEligibility(bill, s) {
   if (bill.eway_status === 'generated') err('Bill', `E-way bill ${bill.eway_bill_no} is already generated for this bill.`, null);
   if (bill.bill_date > istToday()) err('Bill', 'The bill date is in the future. The portal does not accept future dates.', 'bill');
   if (!/^[A-Za-z0-9/-]{1,16}$/.test(bill.bill_no || '')) err('Bill', `Invoice number "${bill.bill_no}" is longer than 16 characters or has characters the portal does not accept (only letters, digits, / and -).`, 'settings');
+  // Amount rule: an e-way bill is only offered from Settings → "E-way bill needed from" (default ₹50,000).
+  const minAmount = ewbMinAmount(s);
+  const belowThreshold = Number(bill.total) < minAmount;
   if (!(Number(bill.total) > 0)) err('Bill', 'The bill total is zero.', 'bill');
-  else if (Number(bill.total) < 50000) warn('Bill', `Bill value is ${bill.total} (below ₹50,000). An e-way bill is usually not compulsory; you can still create one.`, null);
+  else if (belowThreshold) err('Bill', `Bill amount ${inr(bill.total)} is below ${inr(minAmount)}, so no e-way bill is needed for this invoice.`, null);
 
   // Company (Settings)
   const gst = String(s.gstin || '').toUpperCase().trim();
@@ -174,8 +177,14 @@ export function checkEligibility(bill, s) {
   if (km < 0 || km > 4000) err('Transport', `Distance ${km} km is not allowed (0 to 4000 km).`, 'bill');
   else if (km === 0) warn('Transport', 'Distance is 0 km: the portal will calculate it from the two PIN codes.', 'bill');
 
-  return { eligible: errors.length === 0, errors, warnings };
+  return { eligible: errors.length === 0, errors, warnings, below_threshold: belowThreshold, min_amount: minAmount };
 }
+
+export const ewbMinAmount = s => {
+  const n = Number(String(s.ewb_min_amount ?? '').replace(/[,\s₹]/g, ''));
+  return Number.isFinite(n) && n >= 0 && String(s.ewb_min_amount ?? '').trim() !== '' ? n : 50000;
+};
+const inr = n => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 // ---------- connection settings (admin) ----------
 const ENVS = ['sandbox', 'production'];
@@ -301,16 +310,41 @@ async function callGsp(cr, payload) {
   return { eway_bill_no: String(d.ewayBillNo), eway_bill_date: d.ewayBillDate || null, eway_valid_upto: d.validUpto || null };
 }
 
+// What will be filed, in plain words (shown above the Create button, like the e-waybill tab in Odoo).
+const STATE_NAMES = { 1: 'Jammu & Kashmir', 2: 'Himachal Pradesh', 3: 'Punjab', 4: 'Chandigarh', 5: 'Uttarakhand', 6: 'Haryana', 7: 'Delhi',
+  8: 'Rajasthan', 9: 'Uttar Pradesh', 10: 'Bihar', 11: 'Sikkim', 12: 'Arunachal Pradesh', 13: 'Nagaland', 14: 'Manipur', 15: 'Mizoram',
+  16: 'Tripura', 17: 'Meghalaya', 18: 'Assam', 19: 'West Bengal', 20: 'Jharkhand', 21: 'Odisha', 22: 'Chhattisgarh', 23: 'Madhya Pradesh',
+  24: 'Gujarat', 26: 'Dadra & Nagar Haveli and Daman & Diu', 27: 'Maharashtra', 29: 'Karnataka', 30: 'Goa', 31: 'Lakshadweep', 32: 'Kerala',
+  33: 'Tamil Nadu', 34: 'Puducherry', 35: 'Andaman & Nicobar Islands', 36: 'Telangana', 37: 'Andhra Pradesh', 38: 'Ladakh', 97: 'Other Territory' };
+const st = code => (code ? `${STATE_NAMES[Number(code)] || 'State'} (${String(code).padStart(2, '0')})` : '');
+export function ewbPreview(bill, s) {
+  const p = buildEwbPayload(bill, s);
+  return {
+    document: { supply_type: 'Outward', sub_type: 'Supply', document_type: 'Tax Invoice', document_no: p.docNo, document_date: p.docDate,
+      transaction_type: 'Regular' },
+    from: { gstin: p.fromGstin, name: p.fromTrdName, place: p.fromPlace, pincode: p.fromPincode || '', state: st(p.fromStateCode) },
+    to: { gstin: p.toGstin, name: p.toTrdName, place: p.toPlace, pincode: p.toPincode || '', state: st(p.toStateCode),
+      ship_to: bill.ship_to ? String(bill.ship_to).split('\n')[0] : '', ship_state: bill.ship_to ? st(p.actToStateCode) : '' },
+    values: { taxable: p.totalValue, cgst: p.cgstValue, sgst: p.sgstValue, igst: p.igstValue, other: p.otherValue, total: p.totInvValue },
+    items: p.itemList.map(i => ({ hsn: i.hsnCode || '', name: i.productName, qty: i.quantity, unit: i.qtyUnit, taxable: i.taxableAmount,
+      rate: i.igstRate || (i.cgstRate + i.sgstRate) })),
+    transport: { mode: MODE_NAMES[p.transMode] || '', distance_km: Number(p.transDistance) || 0, transporter_name: p.transporterName,
+      transporter_id: p.transporterId, vehicle_no: p.vehicleNo, vehicle_type: p.vehicleNo ? 'Regular' : '',
+      doc_no: p.transDocNo, doc_date: p.transDocDate, part_b: p.transMode === '1' ? !!p.vehicleNo : !!p.transDocNo },
+  };
+}
+
 export async function checkEway(env, id) {
   const [bill, s, c] = await Promise.all([getBill(env, id), getSettings(env), readConfig(env)]);
-  return json({ ...checkEligibility(bill, s), mode: ['sandbox', 'production'].includes(c.mode) ? c.mode : 'off' });
+  return json({ ...checkEligibility(bill, s), mode: ['sandbox', 'production'].includes(c.mode) ? c.mode : 'off', preview: ewbPreview(bill, s) });
 }
 
 export async function generateEwayBill(env, id) {
   const [bill, s, c] = await Promise.all([getBill(env, id), getSettings(env), readConfig(env)]);
   const check = checkEligibility(bill, s);
   // `errors` stays a list of strings for older app versions; `issues` has section + where to fix.
-  if (!check.eligible) return json({ ok: false, eligible: false, errors: check.errors.map(e => `${e.section}: ${e.message}`), issues: check.errors, warnings: check.warnings }, 422);
+  if (!check.eligible) return json({ ok: false, eligible: false, below_threshold: check.below_threshold, min_amount: check.min_amount,
+    errors: check.errors.map(e => `${e.section}: ${e.message}`), issues: check.errors, warnings: check.warnings }, 422);
   const payload = buildEwbPayload(bill, s);
   const mode = ['sandbox', 'production'].includes(c.mode) ? c.mode : 'off';
 

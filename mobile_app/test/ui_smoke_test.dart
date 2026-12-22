@@ -95,6 +95,7 @@ http.Response j(Object body, [int status = 200]) =>
     http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json'});
 
 final ewbSaved = <Map<String, dynamic>>[];
+var ewbEligible = false;
 const ewbConfig = {
   'mode': 'sandbox',
   'sandbox': {'provider': 'Example GSP', 'api_base': 'https://sandbox.example.in', 'client_id': 'demo', 'username': 'scw_api',
@@ -135,6 +136,16 @@ final api = MockClient((req) async {
       'page': 1, 'limit': 25, 'count': 2, 'pages': 1,
       'summary': {'bills': 2, 'taxable': 148897.5, 'tax': 7407.38, 'total': 156305},
     });
+  }
+  if (p == '/api/bills/4/eway-check' && ewbEligible) {
+    return j({'eligible': true, 'mode': 'off', 'errors': [], 'warnings': [], 'preview': {
+      'document': {'supply_type': 'Outward', 'sub_type': 'Supply', 'document_type': 'Tax Invoice', 'document_no': 'SCW/2026-27/0004', 'document_date': '30/11/2026'},
+      'from': {'gstin': '24AAACT1234Q1ZA', 'place': 'Himatnagar', 'pincode': 383001, 'state': 'Gujarat (24)'},
+      'to': {'gstin': 'URP', 'name': 'Rameshbhai Patel', 'place': 'Gandhinagar', 'pincode': 382010, 'state': 'Gujarat (24)'},
+      'transport': {'mode': 'Road', 'distance_km': 80, 'vehicle_no': 'GJ09AB1234', 'part_b': true},
+      'items': [{'hsn': '5202', 'name': 'Cotton', 'qty': 1000, 'unit': 'KGS', 'taxable': 95000, 'rate': 5}],
+      'values': {'taxable': 95000, 'cgst': 2375, 'sgst': 2375, 'igst': 0, 'total': 99750},
+    }});
   }
   if (p == '/api/bills/4/eway-check') {
     return j({'eligible': false, 'mode': 'off', 'errors': [
@@ -244,7 +255,7 @@ void main() {
 
     await t.tap(find.text('SCW/2026-27/0004'));
     await settle(t);
-    expect(find.text('Create E-Way Bill'), findsOneWidget);
+    expect(find.text('Not eligible for e-way bill'), findsOneWidget); // ₹750 bill with missing details: no create button
     expect(find.text('INVOICE'), findsOneWidget);
     expect(find.textContaining('bag'), findsNothing); // Bags removed from bill detail
     await shot(t, '04-bill-detail');
@@ -452,14 +463,30 @@ void main() {
     await settle(t);
     await t.tap(find.text('SCW/2026-27/0004'));
     await settle(t);
-    await t.tap(find.text('Create E-Way Bill'));
+    expect(find.text('Create E-Way Bill'), findsNothing); // no create button for an ineligible bill
+    await t.tap(find.text('Not eligible for e-way bill'));
     await settle(t);
-    expect(find.text('Not eligible for an e-way bill yet'), findsOneWidget);
-    expect(find.text('CUSTOMER'), findsOneWidget);
-    expect(find.text('ITEMS'), findsOneWidget);
-    expect(find.textContaining('PIN code is missing'), findsOneWidget);
+    expect(find.text('Not eligible for an e-way bill yet'), findsWidgets);
+    expect(find.text('CUSTOMER'), findsWidgets);
+    expect(find.text('ITEMS'), findsWidgets);
+    expect(find.textContaining('PIN code is missing'), findsWidgets);
     expect(find.textContaining('Distance is 0 km'), findsOneWidget);
     await shot(t, '16-ewb-not-eligible');
+  });
+
+  testWidgets('e-way bill: eligible bill shows the details and the create button', (t) async {
+    ewbEligible = true;
+    addTearDown(() => ewbEligible = false);
+    await boot(t);
+    await t.tap(find.text('Bills').last);
+    await settle(t);
+    await t.tap(find.text('SCW/2026-27/0004'));
+    await settle(t);
+    expect(find.text('Create E-Way Bill'), findsOneWidget);
+    await scrollTo(t, find.text('E-way bill details'));
+    expect(find.text('URP (unregistered)'), findsOneWidget);
+    expect(find.text('GJ09AB1234'), findsOneWidget);
+    await shot(t, '16b-ewb-details');
   });
 
   testWidgets('e-way bill connection: secrets are never shown, only replaced or removed', (t) async {

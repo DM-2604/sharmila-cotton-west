@@ -20,6 +20,7 @@ const GROUPS = [
   ['Bank details (printed on bills)', [['bank_name', 'Bank name'], ['bank_account', 'Account number'], ['bank_ifsc', 'IFSC'], ['bank_branch', 'Branch']]],
   ['Bills', [['bill_prefix', 'Bill number prefix', { maxLength: 5, hint: '1–5 letters, e.g. SCW → SCW/2026-27/0001. Invoice numbers always stay within 16 characters (e-way bill limit).' }], ['bill_language', 'Names on printed bills', { lang_select: true }],
     ['bill_start_no', 'Next invoice number starts from', { maxLength: 4, hint: 'e.g. 98 → SCW/2026-27/0098. Numbers already used are never repeated.' }],
+    ['ewb_min_amount', 'E-way bill needed from (₹)', { maxLength: 9, hint: 'Bills below this amount get no e-way bill button. Leave empty for ₹50,000.' }],
     ['bill_header', 'Line above "TAX INVOICE"', { hint: 'e.g. || Jay Meldi Krupa || (blank = none)' }],
     ['signatory', 'Signed by', { hint: 'e.g. PROPRIETOR (blank = Authorized Signatory)' }],
     ['bill_copies', 'Copies to print', { copies_select: true, hint: '1 = Original only (default). With 2 or 3, Print and PDF add the Duplicate / Triplicate pages.' }],

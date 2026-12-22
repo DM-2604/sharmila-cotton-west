@@ -1037,3 +1037,16 @@ a.stat:hover { transform: translateY(-2px); box-shadow: var(--sh-3); }
 .ewb-check ul { margin: 0 0 4px; padding-left: 20px; }
 .ewb-check li { margin: 3px 0; }
 .ewb-check .fix { margin-left: 6px; font-size: .82rem; }
+
+/* E-way bill details shown before "Create e-way bill" */
+.ewb-checking { margin: 12px 0 0 !important; font-size: .82rem; }
+.ewb-na { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--sage-100); font-size: .84rem; display: flex; gap: 8px; align-items: flex-start; }
+.ewb-na.bad { display: block; background: #FEF1F1; border: 1px solid #F3CFCF; color: #7A2422; }
+.ewb-details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; font-size: .82rem; }
+.ewb-ok { display: flex; gap: 6px; align-items: center; color: var(--leaf); font-weight: 700; margin-bottom: 4px; }
+.ewb-details h4 { margin: 10px 0 4px; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ewb-details dl { display: grid; grid-template-columns: 96px 1fr; gap: 3px 10px; margin: 0; }
+.ewb-details dt { color: var(--muted); }
+.ewb-details dd { margin: 0; word-break: break-word; }
+.ewb-warn { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--sand-100); color: #6B4A10; }
+.ewb-warn ul { margin: 4px 0 0; padding-left: 18px; }

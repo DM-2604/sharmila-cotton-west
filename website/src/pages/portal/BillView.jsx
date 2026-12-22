@@ -22,6 +22,9 @@ export default function BillView() {
   const { isAdmin } = useAuth();
   const { data: bill, error, loading, setData, reload } = useApi(`/api/bills/${id}`);
   const settings = useApi('/api/settings');
+  // E-way bill check + details, loaded with the bill: the Create button only appears for an eligible invoice.
+  const ewbOpen = bill && bill.status === 'final' && bill.eway_status !== 'generated';
+  const check = useApi(ewbOpen ? `/api/bills/${id}/eway-check` : null, { query: { v: bill?.updated_at || '' } });
   const [busy, setBusy] = useState('');
   const [ewbErrors, setEwbErrors] = useState(null);   // { errors, warnings } when not eligible
   const [ewbConfirm, setEwbConfirm] = useState(null); // { warnings, mode } before creating
@@ -51,7 +54,8 @@ export default function BillView() {
   const createEwb = () => run('ewb', async () => {
     setEwbErrors(null); setEwbTest(null);
     const c = await api(`/api/bills/${id}/eway-check`);
-    if (!c.eligible) { setEwbErrors(c); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    check.setData(c);
+    if (!c.eligible) return;
     if (c.warnings.length || c.mode !== 'off') { setEwbConfirm(c); return; }
     await generateEwb();
   });
@@ -143,9 +147,21 @@ export default function BillView() {
                     : bill.total >= 50000 ? 'This bill is ₹50,000 or more, so an e-way bill is required for transport.' : 'Create an e-way bill for this dispatch.'}</p>}
               </div>
             </div>
+            {ewbOpen && check.loading && !check.data && <p className="ewb-checking">Checking e-way bill details…</p>}
+            {ewbOpen && check.data && !check.data.eligible && (
+              check.data.below_threshold && check.data.errors.length === 1
+                ? <div className="ewb-na"><Icon name="alert" size={16} /> Bill amount is below {inr(check.data.min_amount)}: no e-way bill needed.</div>
+                : <div className="ewb-na bad">
+                    <b>Not eligible for an e-way bill. {check.data.errors.length} thing{check.data.errors.length === 1 ? '' : 's'} to fix:</b>
+                    <EwbIssues list={check.data.errors} id={id} locked={locked} isAdmin={isAdmin} />
+                  </div>
+            )}
+            {ewbOpen && check.data?.eligible && check.data.preview && <EwbDetails p={check.data.preview} warnings={check.data.warnings} mode={check.data.mode} />}
             {bill.status !== 'cancelled' && bill.eway_status !== 'generated' && (
               <div className="acts">
-                <button className="btn btn-primary btn-sm" onClick={createEwb} disabled={!!busy || bill.status !== 'final'}><Icon name="truck" size={16} /> {busy === 'ewb' ? 'Working…' : 'Create e-way bill'}</button>
+                {(!ewbOpen || check.data?.eligible || (check.error && !check.data)) && (
+                  <button className="btn btn-primary btn-sm" onClick={createEwb} disabled={!!busy || bill.status !== 'final'}><Icon name="truck" size={16} /> {busy === 'ewb' ? 'Working…' : 'Create e-way bill'}</button>
+                )}
                 {bill.eway_status === 'json_exported' && <>
                   <button className="btn btn-ghost btn-sm" onClick={() => setJsonDialog({ portal: 'https://ewaybillgst.gov.in' })}>Enter EWB number</button>
                   <button className="btn btn-ghost btn-sm" onClick={redownload} disabled={!!busy}><Icon name="download" size={15} /> JSON again</button>
@@ -244,4 +260,57 @@ function EwbIssues({ list, id, locked, isAdmin }) {
       })}</ul>
     </div>
   ));
+}
+
+/** E-way bill details as they will be filed (like the e-waybill tab in Odoo), shown above the Create button. */
+function EwbDetails({ p, warnings, mode }) {
+  const Row = ({ k, v }) => (v === '' || v == null ? null : <><dt>{k}</dt><dd>{v}</dd></>);
+  const t = p.transport, v = p.values;
+  return (
+    <div className="ewb-details">
+      <div className="ewb-ok"><Icon name="check" size={15} /> Eligible. Please check the details{mode === 'production' ? ' (LIVE)' : mode === 'sandbox' ? ' (TEST)' : ''}:</div>
+      <h4>Document</h4>
+      <dl>
+        <Row k="Type" v={`${p.document.supply_type} · ${p.document.sub_type} · ${p.document.document_type}`} />
+        <Row k="No. / date" v={`${p.document.document_no} · ${p.document.document_date}`} />
+        <Row k="Transaction" v={p.document.transaction_type} />
+      </dl>
+      <h4>From</h4>
+      <dl>
+        <Row k="GSTIN" v={p.from.gstin} />
+        <Row k="Place" v={[p.from.place, p.from.pincode].filter(Boolean).join(' – ')} />
+        <Row k="State" v={p.from.state} />
+      </dl>
+      <h4>To</h4>
+      <dl>
+        <Row k="Name" v={p.to.name} />
+        <Row k="GSTIN" v={p.to.gstin === 'URP' ? 'URP (unregistered)' : p.to.gstin} />
+        <Row k="Place" v={[p.to.place, p.to.pincode].filter(Boolean).join(' – ')} />
+        <Row k="State" v={p.to.state} />
+        <Row k="Ship to" v={p.to.ship_to && `${p.to.ship_to}${p.to.ship_state ? ` · ${p.to.ship_state}` : ''}`} />
+      </dl>
+      <h4>Transport</h4>
+      <dl>
+        <Row k="Mode" v={t.mode} />
+        <Row k="Distance" v={t.distance_km ? `${t.distance_km} km` : 'Auto (from PIN codes)'} />
+        <Row k="Transporter" v={[t.transporter_name, t.transporter_id].filter(Boolean).join(' · ')} />
+        <Row k="Vehicle no." v={t.vehicle_no} />
+        <Row k="Vehicle type" v={t.vehicle_type} />
+        <Row k="Doc no. / date" v={t.doc_no && `${t.doc_no}${t.doc_date ? ` · ${t.doc_date}` : ''}`} />
+        <Row k="Part B" v={t.part_b ? 'Included' : 'Not yet (Part A only)'} />
+      </dl>
+      <h4>Items ({p.items.length})</h4>
+      <dl>
+        {p.items.map((i, n) => <Row key={n} k={`HSN ${i.hsn}`} v={`${i.name} · ${i.qty} ${i.unit} · ${inr(i.taxable)} @ ${i.rate}%`} />)}
+      </dl>
+      <h4>Values</h4>
+      <dl>
+        <Row k="Taxable" v={inr(v.taxable)} />
+        {v.igst > 0 ? <Row k="IGST" v={inr(v.igst)} /> : <><Row k="CGST" v={inr(v.cgst)} /><Row k="SGST" v={inr(v.sgst)} /></>}
+        {v.other ? <Row k="Other" v={inr(v.other)} /> : null}
+        <dt><b>Invoice total</b></dt><dd><b>{inr(v.total)}</b></dd>
+      </dl>
+      {warnings?.length > 0 && <div className="ewb-warn"><b>Please check:</b><ul>{warnings.map((w, n) => <li key={n}>{w.message}</li>)}</ul></div>}
+    </div>
+  );
 }

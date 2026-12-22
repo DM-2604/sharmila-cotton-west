@@ -41,9 +41,32 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           _bill = b;
           _error = null;
         });
+        _loadEwayCheck(b);
       }
     } catch (e) {
       if (mounted) setState(() => _error = e);
+    }
+  }
+
+  /// E-way bill eligibility, so "Create E-Way Bill" is only offered for an eligible invoice.
+  /// null = still checking; if the check itself fails, the button is shown (the server checks again).
+  EwayCheck? _ewbCheck;
+  bool _ewbChecking = false;
+  Future<void> _loadEwayCheck(Bill b) async {
+    if (b.isCancelled || b.ewayGenerated) return;
+    setState(() {
+      _ewbChecking = true;
+      _ewbCheck = null;
+    });
+    EwayCheck? c;
+    try {
+      c = await _bills.checkEway(b.id);
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _ewbCheck = c;
+        _ewbChecking = false;
+      });
     }
   }
 
@@ -339,6 +362,97 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
   static const _warnText = Color(0xFF8A5A12); // dark amber: readable on white (sand is decorative only)
 
+  /// E-way bill details as they will be filed (like the e-waybill tab in Odoo), shown before creating it.
+  List<Widget> _ewbSection(EwayCheck c) {
+    if (c.notNeeded) {
+      return [
+        SectionTitle('E-way bill'.tr),
+        Panel(
+          child: Row(children: [
+            const Icon(Icons.info_outline, color: AppColors.sage),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Bill amount is below {amt}: no e-way bill needed.'.trf({'amt': Fmt.money(c.minAmount)}))),
+          ]),
+        ),
+      ];
+    }
+    if (!c.eligible) {
+      return [
+        SectionTitle('E-way bill'.tr),
+        Panel(
+          color: const Color(0xFFFEF1F1),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Not eligible for an e-way bill yet'.tr, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.rose)),
+            _issueList(c.errors, AppColors.rose),
+          ]),
+        ),
+      ];
+    }
+    final p = c.preview;
+    if (p == null) return const [];
+    Map<String, dynamic> m(String k) => Map<String, dynamic>.from((p[k] as Map?) ?? const {});
+    final d = m('document'), f = m('from'), to = m('to'), t = m('transport'), v = m('values');
+    String s(Object? x) => x == null ? '' : '$x';
+    String join(List<Object?> xs, [String sep = ' – ']) => xs.map(s).where((e) => e.isNotEmpty).join(sep);
+    Widget head(String x) => Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 2),
+          child: Text(x.tr.toUpperCase(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.muted, letterSpacing: .6)),
+        );
+    Widget row(String k, String val, {bool strong = false}) => val.isEmpty ? const SizedBox.shrink() : InfoRow(k.tr, val, strong: strong);
+    final items = (p['items'] as List? ?? const []).whereType<Map>().toList();
+    final mode = c.mode == 'production' ? ' (LIVE)' : c.mode == 'sandbox' ? ' (TEST)' : '';
+    return [
+      SectionTitle('E-way bill details'.tr),
+      Panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.check_circle, color: AppColors.leaf, size: 18),
+            const SizedBox(width: 6),
+            Expanded(child: Text('${'Eligible. Please check the details'.tr}$mode',
+                style: const TextStyle(color: AppColors.leaf, fontWeight: FontWeight.w700))),
+          ]),
+          head('Document'),
+          row('Type', join([d['supply_type'], d['sub_type'], d['document_type']], ' · ')),
+          row('No. / date', join([d['document_no'], d['document_date']], ' · ')),
+          head('From'),
+          row('GSTIN', s(f['gstin'])),
+          row('Place', join([f['place'], f['pincode']])),
+          row('State', s(f['state'])),
+          head('To'),
+          row('Name', s(to['name'])),
+          row('GSTIN', to['gstin'] == 'URP' ? 'URP (unregistered)'.tr : s(to['gstin'])),
+          row('Place', join([to['place'], to['pincode']])),
+          row('State', s(to['state'])),
+          row('Ship to', s(to['ship_to'])),
+          head('Transport'),
+          row('Mode', s(t['mode'])),
+          row('Distance', (t['distance_km'] ?? 0) == 0 ? 'Auto (from PIN codes)'.tr : '${t['distance_km']} km'),
+          row('Transporter', join([t['transporter_name'], t['transporter_id']], ' · ')),
+          row('Vehicle no.', s(t['vehicle_no'])),
+          row('Doc no. / date', join([t['doc_no'], t['doc_date']], ' · ')),
+          row('Part B', t['part_b'] == true ? 'Included'.tr : 'Not yet (Part A only)'.tr),
+          head('Items'),
+          for (final i in items)
+            row('HSN ${s(i['hsn'])}', '${s(i['name'])} · ${s(i['qty'])} ${s(i['unit'])} · ${Fmt.money(i['taxable'] as num?)} @ ${s(i['rate'])}%'),
+          head('Values'),
+          row('Taxable', Fmt.money(v['taxable'] as num?)),
+          if (((v['igst'] as num?) ?? 0) > 0)
+            row('IGST', Fmt.money(v['igst'] as num?))
+          else ...[
+            row('CGST', Fmt.money(v['cgst'] as num?)),
+            row('SGST', Fmt.money(v['sgst'] as num?)),
+          ],
+          row('Invoice total', Fmt.money(v['total'] as num?), strong: true),
+          if (c.warnings.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('Please check:'.tr, style: const TextStyle(fontWeight: FontWeight.w700, color: _warnText)),
+            _issueList(c.warnings, _warnText),
+          ],
+        ]),
+      ),
+    ];
+  }
+
   /// Issues grouped by section (Company / Customer / Items / Transport …).
   Widget _issueList(List<EwayIssue> list, Color color) {
     final groups = <String, List<EwayIssue>>{};
@@ -506,18 +620,36 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               ),
             const SizedBox(width: 10),
             Expanded(
-              child: b.ewayGenerated
+              child: (b.ewayGenerated || (_ewbCheck?.notNeeded ?? false))
                   ? FilledButton.icon(
                       style: FilledButton.styleFrom(backgroundColor: AppColors.leaf),
                       onPressed: _print,
                       icon: const Icon(Icons.print_outlined),
                       label: Text('Print'.tr),
                     )
-                  : FilledButton.icon(
-                      onPressed: b.status == 'final' ? _createEway : null,
-                      icon: const Icon(Icons.local_shipping_outlined),
-                      label: Text('Create E-Way Bill'.tr),
-                    ),
+                  : _ewbChecking
+                      ? FilledButton.icon(
+                          onPressed: null,
+                          icon: const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                          label: Text('Checking e-way bill…'.tr),
+                        )
+                      : (_ewbCheck != null && !_ewbCheck!.eligible)
+                          // Not eligible: no create button, only what is missing.
+                          ? OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 50),
+                                foregroundColor: AppColors.rose,
+                                side: const BorderSide(color: AppColors.rose),
+                              ),
+                              onPressed: () => _showEwayErrors(_ewbCheck!.errors, _ewbCheck!.warnings),
+                              icon: const Icon(Icons.info_outline),
+                              label: Text('Not eligible for e-way bill'.tr, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            )
+                          : FilledButton.icon(
+                              onPressed: b.status == 'final' ? _createEway : null,
+                              icon: const Icon(Icons.local_shipping_outlined),
+                              label: Text('Create E-Way Bill'.tr),
+                            ),
             ),
           ],
         ),
@@ -625,6 +757,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   ),
           ),
         ],
+        if (b.status == 'final' && !b.ewayGenerated && _ewbCheck != null) ..._ewbSection(_ewbCheck!),
         SectionTitle('Customer'.tr),
         Panel(
           child: Column(
