@@ -1,7 +1,7 @@
 // Sharmila Cotton West — API (Cloudflare Worker + D1 + optional R2 for images)
 import { HttpError, json, body, required, financialYear, istToday, slugify, corsHeaders, hashPassword, verifyPassword, signJwt, verifyJwt } from './util.js';
 import { getSettings, setSettingsCache, getBill, createBill, updateBill, listBills, exportBills, dashboard } from './bills.js';
-import { generateEwayBill, saveEwayBill, eWayJson, checkEway, getEwbConfig, saveEwbConfig, testEwbConnection } from './ewaybill.js';
+import { generateEwayBill, saveEwayBill, eWayJson, checkEway, getEwbConfig, saveEwbConfig, testEwbConnection, listEwayBills } from './ewaybill.js';
 import { getBackupConfig, saveBackupConfig, googleConnectUrl, googleCallback, googleDisconnect, checkBackupConnection, runBackup, scheduledBackup } from './backup.js';
 import { suggest, ensureBilingual, isGujarati, learn } from './translit.js';
 
@@ -325,6 +325,7 @@ add('PUT', '/api/bills/:id/eway-bill', true, (env, { req, params }) => saveEwayB
 add('GET', '/api/bills/:id/eway-json', true, (env, { params }) => eWayJson(env, params.id));
 add('GET', '/api/bills/:id/eway-check', true, (env, { params }) => checkEway(env, params.id));
 // E-way bill connection (admin only). Secrets are write-only.
+add('GET', '/api/eway/bills', true, (env, { url }) => listEwayBills(env, url));
 add('GET', '/api/eway/config', true, async (env, { user }) => { adminOnly(user); return json(await getEwbConfig(env)); });
 add('PUT', '/api/eway/config', true, (env, { req, user }) => { adminOnly(user); return saveEwbConfig(env, req); });
 add('POST', '/api/eway/test', true, (env, { req, user }) => { adminOnly(user); return testEwbConnection(env, req); });

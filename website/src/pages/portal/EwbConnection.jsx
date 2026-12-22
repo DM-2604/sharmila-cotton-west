@@ -9,9 +9,9 @@ import { PasswordInput } from './Login.jsx';
 
 const ENVS = [['sandbox', 'Sandbox (testing)', 'Use the test login your provider gives you. Test e-way bill numbers are shown only and never saved on a bill.'],
   ['production', 'Production (live)', 'Real e-way bills on the government system. Switch to this only after sandbox works.']];
-const PLAIN = [['provider', 'Provider (GSP) name', 'e.g. Masters India, ClearTax'], ['api_base', 'API address', 'https://… from the provider'],
-  ['client_id', 'Client ID', ''], ['username', 'E-way API username', 'Created on ewaybillgst.gov.in → Registration → For GSP'], ['gstin', 'GSTIN', 'Your 15-character GSTIN']];
-const SECRET = [['client_secret', 'Client secret'], ['password', 'E-way API password']];
+const SECRET_KEYS = { client_secret: true, password: true };
+const PROVIDER = [['provider', 'Provider (GSP) name', 'e.g. Masters India, ClearTax'], ['api_base', 'API address', 'https://… from the provider'],
+  ['client_id', 'Client ID', ''], ['client_secret', 'Client secret', '']];
 const MODES = [['off', 'Off – JSON upload', 'Download a JSON file and upload it on ewaybillgst.gov.in yourself. Free, no provider needed.'],
   ['sandbox', 'Sandbox – testing', 'Creates TEST e-way bills on the provider’s test system.'],
   ['production', 'Production – live', 'Creates real e-way bills and saves the number on the bill.']];
@@ -31,6 +31,17 @@ export default function EwbConnection() {
   const val = (e, k) => (edit[e][k] !== undefined ? edit[e][k] : cfg[e][k] || '');
   const set = (e, k) => ev => setEdit(s => ({ ...s, [e]: { ...s[e], [k]: ev.target.value } }));
   const clearSecret = (e, k) => setEdit(s => ({ ...s, [e]: { ...s[e], [k]: '' } }));
+  function secretField(e, k, label) {
+    const saved = cfg[e][`has_${k}`], cleared = edit[e][k] === '' && saved;
+    return (
+      <label key={k} className="field"><span>{label}</span>
+        <PasswordInput value={edit[e][k] || ''} onChange={set(e, k)} autoComplete="new-password" required={false} />
+        <span className="hint">
+          {cleared ? 'Will be removed when you save.' : saved ? <>Saved ✓ – type to replace, or <button type="button" className="linkish" onClick={() => clearSecret(e, k)}>remove</button></> : 'Not saved yet'}
+        </span>
+      </label>
+    );
+  }
   const dirty = mode !== cfg.mode || ENVS.some(([e]) => Object.keys(edit[e]).length);
 
   async function save(ev) {
@@ -64,35 +75,59 @@ export default function EwbConnection() {
         ))}
       </div>
 
-      {ENVS.map(([e, title, help]) => (
-        <fieldset key={e} className={`ewb-env ${mode === e ? 'active' : ''}`}>
-          <legend>{title}{mode === e && <span className="badge pb-sage" style={{ marginLeft: 8 }}>In use</span>}</legend>
-          <p className="hint" style={{ marginTop: 0 }}>{help}</p>
-          <div className="form-grid-2 pw-grid">
-            {PLAIN.map(([k, label, hint]) => (
-              <label key={k} className="field"><span>{label}</span>
-                <input value={val(e, k)} onChange={set(e, k)} autoComplete="off" spellCheck="false" inputMode={k === 'api_base' ? 'url' : undefined} />
-                {hint && <span className="hint">{hint}</span>}
-              </label>
-            ))}
-            {SECRET.map(([k, label]) => {
-              const saved = cfg[e][`has_${k}`], cleared = edit[e][k] === '' && saved;
-              return (
-                <label key={k} className="field"><span>{label}</span>
-                  <PasswordInput value={edit[e][k] || ''} onChange={set(e, k)} autoComplete="new-password" required={false} />
-                  <span className="hint">
-                    {cleared ? 'Will be removed when you save.' : saved ? <>Saved ✓ – type to replace, or <button type="button" className="linkish" onClick={() => clearSecret(e, k)}>remove</button></> : 'Not saved yet'}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-          <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => runTest(e)} disabled={!!busy || dirty}
-            title={dirty ? 'Save first, then test' : undefined}>{busy === `test-${e}` ? 'Testing…' : `Test ${e} connection`}</button>
-        </fieldset>
-      ))}
+      {mode === 'off' && (
+        <p className="hint ewb-offnote">No login needed. “Create e-way bill” gives a JSON file to upload on ewaybillgst.gov.in yourself.</p>
+      )}
 
-      {test && <div className={`alert ${test.ok ? 'alert-ok' : 'alert-warn'}`} role="status" style={{ marginTop: 14 }}>{test.message}</div>}
+      {ENVS.filter(([e]) => e === mode).map(([e, title]) => {
+        const provMissing = ['api_base', 'client_id', 'client_secret'].filter(k => !(SECRET_KEYS[k] ? (cfg[e][`has_${k}`] && edit[e][k] !== '') || edit[e][k] : val(e, k))).length;
+        return (
+          <fieldset key={e} className="ewb-env active">
+            <legend>{title}</legend>
+
+            <h3 className="ewb-h">Your e-way bill API login</h3>
+            <div className="form-grid-2 pw-grid">
+              <label className="field"><span>E-way API username</span>
+                <input value={val(e, 'username')} onChange={set(e, 'username')} autoComplete="off" spellCheck="false" />
+              </label>
+              {secretField(e, 'password', 'E-way API password')}
+              <label className="field"><span>GSTIN</span>
+                <input value={val(e, 'gstin')} onChange={set(e, 'gstin')} autoComplete="off" spellCheck="false" placeholder={cfg.company_gstin || ''} />
+                <span className="hint">{cfg.company_gstin ? `Empty = ${cfg.company_gstin} from Company profile.` : 'Add your GSTIN in Company profile, or type it here.'}</span>
+              </label>
+            </div>
+
+            <details className="ewb-help">
+              <summary>Where do I get the username and password?</summary>
+              <ol>
+                <li>Open <a href={e === 'sandbox' ? 'https://docs.ewaybillgst.gov.in/' : 'https://ewaybillgst.gov.in'} target="_blank" rel="noopener noreferrer">{e === 'sandbox' ? 'the e-way bill sandbox (ask your provider for the test site and test GSTIN)' : 'ewaybillgst.gov.in'}</a> and log in with your normal e-way bill login.</li>
+                <li>Go to <b>Registration → For GSP</b> and verify with the OTP sent to your registered mobile.</li>
+                <li>Choose <b>Add / New</b>, select your provider (GSP) from the list, and create a <b>username and password</b> for it.</li>
+                <li>Enter that username and password here. It is a separate login only for the API, not your normal portal password.</li>
+              </ol>
+            </details>
+
+            <details className="ewb-help" open={provMissing > 0}>
+              <summary>Provider details {provMissing ? <span className="badge pb-rose">{provMissing} missing</span> : <span className="badge pb-sage">Complete</span>}</summary>
+              <p className="hint">Set once by Caret IT or whoever holds the e-way bill provider (GSP) account, e.g. Masters India. They are the same for every user; staff do not need them.</p>
+              <div className="form-grid-2 pw-grid">
+                {PROVIDER.map(([k, label, hint]) => SECRET_KEYS[k]
+                  ? secretField(e, k, label)
+                  : (
+                    <label key={k} className="field"><span>{label}</span>
+                      <input value={val(e, k)} onChange={set(e, k)} autoComplete="off" spellCheck="false" inputMode={k === 'api_base' ? 'url' : undefined} />
+                      {hint && <span className="hint">{hint}</span>}
+                    </label>
+                  ))}
+              </div>
+            </details>
+
+            <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => (dirty ? setTest({ ok: false, message: 'You have unsaved changes. Click “Save connection” first, then check.' }) : runTest(e))} disabled={!!busy}>{busy === `test-${e}` ? 'Checking…' : 'Check connection'}</button>
+          </fieldset>
+        );
+      })}
+
+      {test && <div className={`alert ${test.ok ? 'alert-ok' : 'alert-error'}`} role="status" style={{ marginTop: 14 }}><b>{test.ok ? '✓ Connection is working' : '✗ Not working yet'}</b><br />{test.message}</div>}
       {err && <div className="alert alert-error" role="alert" style={{ marginTop: 14 }}>{err}</div>}
       <div className="save-bar"><span>{mode === 'off' ? 'Off: e-way bills are made by JSON upload.' : `${mode === 'sandbox' ? 'Sandbox' : 'Production'} is in use.`}</span>
         <button className="btn btn-primary" disabled={!!busy || !dirty}><Icon name="check" size={17} /> {busy === 'save' ? 'Saving…' : 'Save connection'}</button></div>

@@ -11,6 +11,7 @@ import Parties from './Parties.jsx';
 import Products from './Products.jsx';
 import GalleryAdmin from './GalleryAdmin.jsx';
 import Inquiries from './Inquiries.jsx';
+import EwayBills from './EwayBills.jsx';
 import Users from './Users.jsx';
 import Settings from './Settings.jsx';
 
@@ -31,6 +32,7 @@ export default function PortalRoutes() {
         <Route path="bills/new" element={<BillForm />} />
         <Route path="bills/:id" element={<BillView />} />
         <Route path="bills/:id/edit" element={<BillForm />} />
+        <Route path="eway-bills" element={<EwayBills />} />
         <Route path="parties" element={<Parties />} />
         <Route path="products" element={<Products />} />
         <Route path="gallery" element={<GalleryAdmin />} />

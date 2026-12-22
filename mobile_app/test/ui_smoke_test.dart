@@ -505,7 +505,10 @@ void main() {
     await scrollTo(t, find.text('E-way bill connection'));
     await t.tap(find.text('E-way bill connection'));
     await settle(t);
-    expect(find.text('Saved ✓ – type to replace'), findsNWidgets(2));
+    // Only the selected mode (sandbox) is shown: login first, provider details folded away when complete.
+    expect(find.text('Saved ✓ – type to replace'), findsOneWidget); // the API password
+    expect(find.text('Production (live)'), findsNothing);
+    expect(find.text('Complete'), findsOneWidget);
     expect(find.text('scw_api'), findsOneWidget);
     await shot(t, '17-ewb-connection');
     await t.tap(find.text('Save connection'));

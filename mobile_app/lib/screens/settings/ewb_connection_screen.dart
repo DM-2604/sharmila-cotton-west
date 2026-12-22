@@ -122,71 +122,118 @@ class _EwbConnectionScreenState extends State<EwbConnectionScreen> {
         contentPadding: EdgeInsets.zero,
       );
 
-  Widget _envPanel(String env, String title, String help) => Panel(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(title.tr, style: Theme.of(context).textTheme.titleMedium)),
-            if (_mode == env) StatusBadge('In use'.tr, AppColors.sage),
-          ]),
-          const SizedBox(height: 4),
-          Text(help.tr, style: const TextStyle(color: AppColors.muted)),
-          const SizedBox(height: 12),
-          for (final f in _plain) ...[
-            TextField(
-              controller: _ctl('$env.${f.$1}'),
-              autocorrect: false,
-              keyboardType: f.$1 == 'api_base' ? TextInputType.url : TextInputType.text,
-              textCapitalization: f.$1 == 'gstin' ? TextCapitalization.characters : TextCapitalization.none,
-              decoration: InputDecoration(labelText: f.$2.tr, helperText: f.$3.isEmpty ? null : f.$3.tr, helperMaxLines: 2),
-            ),
-            const SizedBox(height: 12),
-          ],
-          for (final f in _secret) ...[
-            Builder(builder: (_) {
-              final k = '$env.${f.$1}';
-              final saved = _saved(env, f.$1);
-              final removing = _clear.contains(k);
-              return TextField(
-                controller: _ctl(k),
-                obscureText: !_show.contains(k),
-                autocorrect: false,
-                enableSuggestions: false,
-                onChanged: (_) => setState(() => _clear.remove(k)),
-                decoration: InputDecoration(
-                  labelText: f.$2.tr,
-                  helperText: removing
-                      ? 'Will be removed when you save'.tr
-                      : saved
-                          ? 'Saved ✓ – type to replace'.tr
-                          : 'Not saved yet'.tr,
-                  suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (saved && !removing)
-                      IconButton(
-                        tooltip: 'Remove'.tr,
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => setState(() {
-                          _clear.add(k);
-                          _ctl(k).clear();
-                        }),
-                      ),
-                    IconButton(
-                      tooltip: _show.contains(k) ? 'Hide password'.tr : 'Show password'.tr,
-                      icon: Icon(_show.contains(k) ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                      onPressed: () => setState(() => _show.contains(k) ? _show.remove(k) : _show.add(k)),
-                    ),
-                  ]),
-                ),
-              );
-            }),
-            const SizedBox(height: 12),
-          ],
-          OutlinedButton.icon(
-            onPressed: () => _test(env),
-            icon: const Icon(Icons.wifi_tethering),
-            label: Text(env == 'sandbox' ? 'Test sandbox connection'.tr : 'Test production connection'.tr),
-          ),
-        ]),
+  Widget _plainField(String env, String key, String label, {String? hint, String? placeholder}) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          controller: _ctl('$env.$key'),
+          autocorrect: false,
+          keyboardType: key == 'api_base' ? TextInputType.url : TextInputType.text,
+          textCapitalization: key == 'gstin' ? TextCapitalization.characters : TextCapitalization.none,
+          decoration: InputDecoration(labelText: label.tr, hintText: placeholder, helperText: hint, helperMaxLines: 2),
+        ),
       );
+
+  Widget _secretField(String env, String key, String label) {
+    final k = '$env.$key';
+    final saved = _saved(env, key);
+    final removing = _clear.contains(k);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: _ctl(k),
+        obscureText: !_show.contains(k),
+        autocorrect: false,
+        enableSuggestions: false,
+        onChanged: (_) => setState(() => _clear.remove(k)),
+        decoration: InputDecoration(
+          labelText: label.tr,
+          helperText: removing ? 'Will be removed when you save'.tr : saved ? 'Saved ✓ – type to replace'.tr : 'Not saved yet'.tr,
+          suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (saved && !removing)
+              IconButton(
+                tooltip: 'Remove'.tr,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => setState(() {
+                  _clear.add(k);
+                  _ctl(k).clear();
+                }),
+              ),
+            IconButton(
+              tooltip: _show.contains(k) ? 'Hide password'.tr : 'Show password'.tr,
+              icon: Icon(_show.contains(k) ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+              onPressed: () => setState(() => _show.contains(k) ? _show.remove(k) : _show.add(k)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  int _providerMissing(String env) => [
+        if (_ctl('$env.api_base').text.trim().isEmpty) 'api_base',
+        if (_ctl('$env.client_id').text.trim().isEmpty) 'client_id',
+        if (!(_saved(env, 'client_secret') && !_clear.contains('$env.client_secret')) && _ctl('$env.client_secret').text.isEmpty) 'client_secret',
+      ].length;
+
+  /// Only the selected mode: the login first; where to get it; provider details folded away.
+  Widget _envPanel(String env) {
+    final companyGstin = '${_cfg?['company_gstin'] ?? ''}';
+    final missing = _providerMissing(env);
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Your e-way bill API login'.tr, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 12),
+        _plainField(env, 'username', 'E-way API username'),
+        _secretField(env, 'password', 'E-way API password'),
+        _plainField(env, 'gstin', 'GSTIN',
+            placeholder: companyGstin.isEmpty ? null : companyGstin,
+            hint: companyGstin.isEmpty
+                ? 'Add your GSTIN in Company profile, or type it here.'.tr
+                : 'Empty = {g} from Company profile.'.trf({'g': companyGstin})),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          title: Text('Where do I get the username and password?'.tr, style: const TextStyle(fontWeight: FontWeight.w700)),
+          children: [
+            for (final (i, step) in [
+              env == 'sandbox'
+                  ? 'Open the e-way bill sandbox site (your provider gives the test site and test GSTIN) and log in.'
+                  : 'Open ewaybillgst.gov.in and log in with your normal e-way bill login.',
+              'Go to Registration → For GSP and verify with the OTP sent to your registered mobile.',
+              'Choose Add / New, select your provider (GSP) from the list, and create a username and password for it.',
+              'Enter that username and password here. It is a separate login only for the API, not your normal portal password.',
+            ].indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('${i + 1}. ${step.tr}'),
+              ),
+          ],
+        ),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          initiallyExpanded: missing > 0,
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          title: Row(children: [
+            Flexible(child: Text('Provider details'.tr, style: const TextStyle(fontWeight: FontWeight.w700))),
+            const SizedBox(width: 8),
+            StatusBadge(missing > 0 ? '{n} missing'.trf({'n': '$missing'}) : 'Complete'.tr, missing > 0 ? AppColors.rose : AppColors.leaf),
+          ]),
+          children: [
+            Text('Set once by Caret IT or whoever holds the e-way bill provider (GSP) account, e.g. Masters India. Staff do not need them.'.tr,
+                style: const TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 12),
+            _plainField(env, 'provider', 'Provider (GSP) name', hint: 'e.g. Masters India, ClearTax'.tr),
+            _plainField(env, 'api_base', 'API address', hint: 'https://… from the provider'.tr),
+            _plainField(env, 'client_id', 'Client ID'),
+            _secretField(env, 'client_secret', 'Client secret'),
+          ],
+        ),
+        const SizedBox(height: 4),
+        OutlinedButton.icon(onPressed: () => _test(env), icon: const Icon(Icons.wifi_tethering), label: Text('Check connection'.tr)),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -208,10 +255,16 @@ class _EwbConnectionScreenState extends State<EwbConnectionScreen> {
                     ]),
                   ),
                 ),
-                SectionTitle('Sandbox (testing)'.tr),
-                _envPanel('sandbox', 'Sandbox (testing)', 'Use the test login your provider gives you.'),
-                SectionTitle('Production (live)'.tr),
-                _envPanel('production', 'Production (live)', 'Real e-way bills. Switch to this only after sandbox works.'),
+                if (_mode == 'off')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text('No login needed. “Create e-way bill” gives a JSON file to upload on ewaybillgst.gov.in yourself.'.tr,
+                        style: const TextStyle(color: AppColors.muted)),
+                  )
+                else ...[
+                  SectionTitle(_mode == 'production' ? 'Production (live)'.tr : 'Sandbox (testing)'.tr),
+                  _envPanel(_mode),
+                ],
               ]),
         bottomNavigationBar: _cfg == null
             ? null

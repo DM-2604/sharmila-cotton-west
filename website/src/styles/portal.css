@@ -1072,3 +1072,25 @@ a.stat:hover { transform: translateY(-2px); box-shadow: var(--sh-3); }
 .bk-setup summary { cursor: pointer; font-weight: 700; display: flex; gap: 8px; align-items: center; }
 .bk-steps { padding-left: 20px; line-height: 1.6; }
 .bk-uri { display: block; margin: 4px 0; padding: 6px 8px; background: var(--sage-100); border-radius: 8px; word-break: break-all; font-size: .82rem; }
+.ewb-h { margin: 4px 0 10px; font-size: .95rem; }
+.ewb-help { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: #FBFAF8; }
+.ewb-help summary { cursor: pointer; font-weight: 700; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ewb-help ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; font-size: .9rem; }
+.ewb-help .form-grid-2 { margin-top: 10px; }
+.ewb-offnote { margin: 14px 2px 0; }
+
+/* E-way bills menu */
+.portal .pb-mist { background: #EEF1EF; color: #5E6F69; }
+.ewl-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.ewl-tab { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; color: inherit; }
+.ewl-tab b { background: var(--sage-100); border-radius: 999px; padding: 1px 8px; font-size: .8rem; }
+.ewl-tab.on { background: var(--sage); border-color: var(--sage); color: #fff; }
+.ewl-tab.on b { background: rgba(255,255,255,.22); color: #fff; }
+.ewl-tab.pending:not(.on) b { background: #FBE9E8; color: #A93E3B; }
+.ewl-table tr.clickable { cursor: pointer; }
+.ewl-table tr.clickable:hover td { background: #FBFAF8; }
+.ewl-party small { display: block; color: var(--muted); font-size: .75rem; }
+.ewl-no { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.ewl-go { text-align: right; white-space: nowrap; }
+.ewl-pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--line); font-size: .88rem; }
+.ewl-table td:nth-child(1), .ewl-table td:nth-child(2) { white-space: nowrap; }

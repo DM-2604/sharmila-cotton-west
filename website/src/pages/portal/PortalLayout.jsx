@@ -6,7 +6,7 @@ import { initials, Loading, MeldiMaLogo } from './ui.jsx';
 import '../../styles/portal.css';
 
 const NAV = [
-  ['/portal', 'Dashboard', 'home', true], ['/portal/bills', 'Bills', 'bill'], ['/portal/bills/new', 'New bill', 'plus', true],
+  ['/portal', 'Dashboard', 'home', true], ['/portal/bills', 'Bills', 'bill'], ['/portal/bills/new', 'New bill', 'plus', true], ['/portal/eway-bills', 'E-way bills', 'truck'],
   ['/portal/parties', 'Customers', 'users'], ['/portal/products', 'Products', 'box'], ['/portal/gallery', 'Gallery', 'image'],
   ['/portal/inquiries', 'Enquiries', 'inbox'],
 ];

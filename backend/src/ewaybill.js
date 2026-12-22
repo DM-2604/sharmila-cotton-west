@@ -199,8 +199,8 @@ async function readConfig(env) {
 
 // What the Settings screen sees: plain values, and only "saved: yes/no" for secrets.
 export async function getEwbConfig(env) {
-  const c = await readConfig(env);
-  const out = { mode: ['off', 'sandbox', 'production'].includes(c.mode) ? c.mode : 'off' };
+  const [c, s] = await Promise.all([readConfig(env), getSettings(env)]);
+  const out = { mode: ['off', 'sandbox', 'production'].includes(c.mode) ? c.mode : 'off', company_gstin: s.gstin || '' };
   for (const e of ENVS) {
     out[e] = Object.fromEntries(PLAIN.map(k => [k, c[`${e}.${k}`] || '']));
     for (const k of SECRET) out[e][`has_${k}`] = !!c[`${e}.${k}`];
@@ -235,8 +235,8 @@ export async function saveEwbConfig(env, req) {
   const after = { ...(await readConfig(env)), ...Object.fromEntries(sets) };
   for (const k of dels) delete after[k];
   if (b.mode && b.mode !== 'off') {
-    const missing = missingFor(after, b.mode);
-    if (missing.length) throw new HttpError(400, `Cannot switch to ${b.mode}: fill in ${missing.join(', ')} first`);
+    const msg = missingMessage(after, b.mode, (await getSettings(env)).gstin);
+    if (msg) throw new HttpError(400, `Cannot switch to ${b.mode === 'production' ? 'Production' : 'Sandbox'}: ${msg}`);
   }
   const stmts = [
     ...sets.map(([k, v]) => env.DB.prepare(`INSERT INTO ewb_config (key, value, updated_at) VALUES (?, ?, datetime('now'))
@@ -247,16 +247,26 @@ export async function saveEwbConfig(env, req) {
   return json(await getEwbConfig(env));
 }
 
-const LABELS = { api_base: 'API address', client_id: 'client ID', client_secret: 'client secret', username: 'API username', password: 'API password', gstin: 'GSTIN' };
-function missingFor(c, mode) {
-  return ['api_base', 'client_id', 'client_secret', 'username', 'password', 'gstin'].filter(k => !c[`${mode}.${k}`]).map(k => LABELS[k]);
+// The user types only the e-way API username + password. Provider details (API address, client ID/secret) are set
+// once by whoever holds the provider (GSP) account. GSTIN defaults to Settings → Company profile.
+const LOGIN = { username: 'E-way API username', password: 'E-way API password' };
+const PROVIDER = { api_base: 'API address', client_id: 'client ID', client_secret: 'client secret' };
+function missingMessage(c, mode, companyGstin) {
+  const login = Object.keys(LOGIN).filter(k => !c[`${mode}.${k}`]).map(k => LOGIN[k]);
+  const prov = Object.keys(PROVIDER).filter(k => !c[`${mode}.${k}`]).map(k => PROVIDER[k]);
+  const parts = [];
+  if (login.length) parts.push(`enter the ${login.join(' and ')}`);
+  if (prov.length) parts.push(`complete "Provider details" (${prov.join(', ')}), given by your e-way bill provider`);
+  if (!c[`${mode}.gstin`] && !companyGstin) parts.push('add the GSTIN in Company profile');
+  return parts.join('; ');
 }
 
 async function credentials(env, mode) {
-  const c = await readConfig(env);
-  const missing = missingFor(c, mode);
-  if (missing.length) throw new HttpError(400, `E-way bill ${mode} connection is not complete: fill in ${missing.join(', ')} in Settings → E-way bill connection`);
+  const [c, s] = await Promise.all([readConfig(env), getSettings(env)]);
+  const msg = missingMessage(c, mode, s.gstin);
+  if (msg) throw new HttpError(400, `E-way bill ${mode} connection is not complete: ${msg} (Settings → E-way bill connection).`);
   const out = Object.fromEntries(PLAIN.map(k => [k, c[`${mode}.${k}`]]));
+  out.gstin = out.gstin || s.gstin;
   try {
     for (const k of SECRET) out[k] = await decryptSecret(c[`${mode}.${k}`], env.JWT_SECRET, PURPOSE);
   } catch {
@@ -269,7 +279,8 @@ async function credentials(env, mode) {
 export async function testEwbConnection(env, req) {
   const b = await body(req).catch(() => ({}));
   const mode = ENVS.includes(b.mode) ? b.mode : 'sandbox';
-  const cr = await credentials(env, mode);
+  let cr;
+  try { cr = await credentials(env, mode); } catch (e) { return json({ ok: false, mode, complete: false, message: `Not ready: ${e.message}` }); }
   let reachable = false, status = 0;
   try {
     const res = await fetch(cr.api_base, { method: 'GET', signal: AbortSignal.timeout(8000) });
@@ -379,4 +390,55 @@ export async function saveEwayBill(env, req, id) {
 export async function eWayJson(env, id) {
   const bill = await getBill(env, id);
   return json(toBulkFile(buildEwbPayload(bill, await getSettings(env))));
+}
+
+// Validity is stored as the portal gives it (DD/MM/YYYY hh:mm …) or as YYYY-MM-DD from manual entry.
+const isoDay = v => { const t = String(v || ''); const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : ''; };
+
+// ---------- E-way bills menu: every final invoice with its e-way bill status ----------
+// filter: all | generated | pending (needed, not made) | exported (JSON made, number not saved) | not_needed (below amount)
+export async function listEwayBills(env, url) {
+  const s = await getSettings(env);
+  const min = ewbMinAmount(s);
+  const filter = url.searchParams.get('filter') || 'all';
+  const q = (url.searchParams.get('q') || '').trim();
+  const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 50, 1), 200);
+  const page = Math.max(Number(url.searchParams.get('page')) || 1, 1);
+  const base = ["(status = 'final' OR (status = 'cancelled' AND eway_status = 'generated'))"];
+  const args = [];
+  if (q) { base.push('(bill_no LIKE ? OR party_name LIKE ? OR party_name_gu LIKE ? OR eway_bill_no LIKE ? OR vehicle_no LIKE ?)'); for (let i = 0; i < 5; i++) args.push(`%${q}%`); }
+  const F = {
+    generated: "eway_status = 'generated'",
+    exported: "eway_status = 'json_exported'",
+    pending: "status = 'final' AND COALESCE(eway_status, 'none') NOT IN ('generated', 'json_exported') AND total >= ?",
+    not_needed: "COALESCE(eway_status, 'none') <> 'generated' AND total < ?",
+  };
+  const where = [...base];
+  const wargs = [...args];
+  if (F[filter]) { where.push(F[filter]); if (filter === 'pending' || filter === 'not_needed') wargs.push(min); }
+  const W = `WHERE ${where.join(' AND ')}`;
+  const BW = `WHERE ${base.join(' AND ')}`;
+  const [rows, count, sum] = await env.DB.batch([
+    env.DB.prepare(`SELECT id, bill_no, bill_date, party_name, party_name_gu, party_gstin, total, status, vehicle_no,
+        eway_status, eway_bill_no, eway_bill_date, eway_valid_upto FROM bills ${W}
+        ORDER BY bill_date DESC, id DESC LIMIT ? OFFSET ?`).bind(...wargs, limit, (page - 1) * limit),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM bills ${W}`).bind(...wargs),
+    env.DB.prepare(`SELECT COUNT(*) AS all_n,
+        SUM(eway_status = 'generated') AS generated,
+        SUM(eway_status = 'json_exported') AS exported,
+        SUM(status = 'final' AND COALESCE(eway_status, 'none') NOT IN ('generated', 'json_exported') AND total >= ?) AS pending,
+        SUM(COALESCE(eway_status, 'none') <> 'generated' AND total < ?) AS not_needed
+        FROM bills ${BW}`).bind(min, min, ...args),
+  ]);
+  const today = istToday();
+  const items = (rows.results || []).map(b => {
+    const upto = isoDay(b.eway_valid_upto);
+    const state = b.eway_status === 'generated' ? (upto && upto < today ? 'expired' : 'generated')
+      : b.eway_status === 'json_exported' ? 'exported' : Number(b.total) >= min && b.status === 'final' ? 'pending' : 'not_needed';
+    return { ...b, ewb_state: state };
+  });
+  const c = sum.results?.[0] || {};
+  const n = Number(count.results?.[0]?.n || 0);
+  return json({ items, page, limit, count: n, pages: Math.max(1, Math.ceil(n / limit)), min_amount: min,
+    summary: { all: Number(c.all_n || 0), generated: Number(c.generated || 0), exported: Number(c.exported || 0), pending: Number(c.pending || 0), not_needed: Number(c.not_needed || 0) } });
 }
