@@ -52,11 +52,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   /// null = still checking; if the check itself fails, the button is shown (the server checks again).
   EwayCheck? _ewbCheck;
   bool _ewbChecking = false;
+  bool _ewbTicked = false; // "I have checked these details" — required before Create
   Future<void> _loadEwayCheck(Bill b) async {
     if (b.isCancelled || b.ewayGenerated) return;
     setState(() {
       _ewbChecking = true;
       _ewbCheck = null;
+      _ewbTicked = false;
     });
     EwayCheck? c;
     try {
@@ -448,6 +450,23 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             Text('Please check:'.tr, style: const TextStyle(fontWeight: FontWeight.w700, color: _warnText)),
             _issueList(c.warnings, _warnText),
           ],
+          const SizedBox(height: 10),
+          Material(
+            color: AppColors.mist,
+            borderRadius: BorderRadius.circular(12),
+            child: CheckboxListTile(
+              key: const ValueKey('ewb-tick'),
+              value: _ewbTicked,
+              onChanged: (v) => setState(() => _ewbTicked = v ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              title: Text(
+                c.mode == 'production' ? 'I have checked these details (a real e-way bill will be created)'.tr : 'I have checked these details'.tr,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
         ]),
       ),
     ];
@@ -646,7 +665,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                               label: Text('Not eligible for e-way bill'.tr, maxLines: 1, overflow: TextOverflow.ellipsis),
                             )
                           : FilledButton.icon(
-                              onPressed: b.status == 'final' ? _createEway : null,
+                              onPressed: b.status != 'final'
+                                  ? null
+                                  : (_ewbCheck?.preview != null && !_ewbTicked)
+                                      ? () => showSnack(context, 'Check the e-way bill details and tick “I have checked these details” first.'.tr)
+                                      : _createEway,
+                              style: (_ewbCheck?.preview != null && !_ewbTicked)
+                                  ? FilledButton.styleFrom(backgroundColor: AppColors.sage.withValues(alpha: .45))
+                                  : null,
                               icon: const Icon(Icons.local_shipping_outlined),
                               label: Text('Create E-Way Bill'.tr),
                             ),

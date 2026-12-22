@@ -486,6 +486,14 @@ void main() {
     await scrollTo(t, find.text('E-way bill details'));
     expect(find.text('URP (unregistered)'), findsOneWidget);
     expect(find.text('GJ09AB1234'), findsOneWidget);
+    // Create does nothing until the details are ticked as checked.
+    await t.tap(find.text('Create E-Way Bill'));
+    await settle(t, 3);
+    expect(find.textContaining('tick “I have checked these details” first'), findsOneWidget);
+    await scrollTo(t, find.byKey(const ValueKey('ewb-tick')));
+    await t.tap(find.byKey(const ValueKey('ewb-tick')));
+    await settle(t, 3);
+    expect(t.widget<CheckboxListTile>(find.byKey(const ValueKey('ewb-tick'))).value, isTrue);
     await shot(t, '16b-ewb-details');
   });
 
