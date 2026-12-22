@@ -4,6 +4,8 @@ import SiteHeader from '../../components/SiteHeader.jsx';
 import SiteFooter from '../../components/SiteFooter.jsx';
 import { SlotsProvider, SectionViewsLoader, Art3D } from '../../three/slots.jsx';
 import { useLang } from '../../lib/i18n.jsx';
+import { useSite } from '../../components/SiteContext.jsx';
+import { applySeo, applyBusinessJsonLd } from '../../lib/seo.js';
 import { startSmoothScroll, scrollToTop } from './smooth.js';
 import '../../styles/site.css';
 
@@ -13,6 +15,8 @@ export default function SiteLayout() {
   useEffect(() => startSmoothScroll(), []);
   useEffect(() => { scrollToTop(); }, [pathname]);
   useMagnetic();
+  const site = useSite();
+  useEffect(() => { applyBusinessJsonLd(site); }, [site.name, site.nameGu, site.tel, site.email, site.address, site.mapsUrl, site.whatsapp]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <SlotsProvider>
       <div className="site">
@@ -26,15 +30,22 @@ export default function SiteLayout() {
   );
 }
 
-export function useTitle(title, description) {
+/** Page title + description + canonical/OG tags. `opts.noindex` keeps a page (404) out of search results. */
+export function useTitle(title, description, opts = {}) {
   const { lang } = useLang();
+  const { pathname } = useLocation();
   useEffect(() => {
     const brand = lang === 'gu' ? 'શર્મિલા કોટન વેસ્ટ' : 'Sharmila Cotton West';
-    document.title = title
-      ? `${title} · ${brand}`
-      : `${brand} · ${lang === 'gu' ? 'કોટન ગાદલા, કુશન અને કપાસ, હિંમતનગર' : 'Cotton mattresses, cushions and cotton, Himatnagar'}`;
-    if (description) document.querySelector('meta[name="description"]')?.setAttribute('content', description);
-  }, [title, description, lang]);
+    applySeo({
+      title: title
+        ? `${title} · ${brand}`
+        : `${brand} · ${lang === 'gu' ? 'કોટન ગાદલા, કુશન અને કપાસ, હિંમતનગર' : 'Cotton mattresses, cushions and cotton, Himatnagar'}`,
+      description: description || undefined,
+      path: pathname,
+      noindex: !!opts.noindex,
+      locale: lang === 'gu' ? 'gu_IN' : 'en_IN',
+    });
+  }, [title, description, lang, pathname, opts.noindex]);
 }
 
 /**

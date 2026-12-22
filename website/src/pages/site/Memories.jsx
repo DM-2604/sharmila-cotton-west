@@ -9,7 +9,7 @@ import { PageHero, useTitle } from './SiteLayout.jsx';
 
 export default function Memories() {
   const { t } = useLang();
-  useTitle(t('memories'), 'Memories and moments from Sharmila Cotton West.');
+  useTitle(t('memories'), 'Memories and moments from Sharmila Cotton West, cotton mattresses and cotton in Himatnagar, Gujarat.');
   const { data, loading } = useApi('/api/public/gallery', { auth: false, query: { type: 'memory' } });
   const [lb, setLb] = useState(null); // { items, index }
 

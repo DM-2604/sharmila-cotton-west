@@ -11,7 +11,7 @@ export default function About() {
   const address = useAddress();
   const { t, pick } = useLang();
   const brand = pick(name, nameGu);
-  useTitle(t('about'), `About ${name}: cotton mattresses, cushions, foam mattresses and cotton, GIDC Motipura, Himatnagar.`);
+  useTitle(t('about'), `About ${name}: cotton mattresses, cushions, foam mattresses, pillows and cotton from Motipura, Himatnagar, Dist. Sabarkantha, Gujarat.`);
   const gstin = publicGstin(site?.gstin);
 
   return (

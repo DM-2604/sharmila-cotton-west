@@ -9,7 +9,7 @@ import { PageHero, useTitle } from './SiteLayout.jsx';
 
 export default function Gallery() {
   const { t, pick } = useLang();
-  useTitle(t('gallery'), 'Product photo gallery – Sharmila Cotton West.');
+  useTitle(t('gallery'), 'Photo gallery of cotton mattresses, cushions, pillows and cotton from Sharmila Cotton West, Himatnagar, Gujarat.');
   const gallery = useApi('/api/public/gallery', { auth: false, query: { type: 'product' } });
   const products = useApi('/api/public/products', { auth: false });
   const [cat, setCat] = useState('');

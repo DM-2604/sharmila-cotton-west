@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import PortalLayout, { RequireAuth } from './PortalLayout.jsx';
 import Login, { Setup } from './Login.jsx';
@@ -14,6 +15,11 @@ import Users from './Users.jsx';
 import Settings from './Settings.jsx';
 
 export default function PortalRoutes() {
+  // Staff panel: keep it out of search engines (robots.txt also disallows /portal).
+  useEffect(() => {
+    const m = document.head.querySelector('meta[name="robots"]') || document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'robots' }));
+    m.setAttribute('content', 'noindex, nofollow');
+  }, []);
   return (
     <Routes>
       <Route path="login" element={<Login />} />

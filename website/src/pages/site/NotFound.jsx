@@ -5,7 +5,7 @@ import { useLang } from '../../lib/i18n.jsx';
 
 export default function NotFound() {
   const { t } = useLang();
-  useTitle(t('notFound'));
+  useTitle(t('notFound'), undefined, { noindex: true });
   return (
     <>
       <PageHero eyebrow="404" title={t('notFound')} sub={t('notFoundText')} scene="page-404" />

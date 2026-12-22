@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /portal
+
+Sitemap: https://sharmila-cotton-west.pages.dev/sitemap.xml

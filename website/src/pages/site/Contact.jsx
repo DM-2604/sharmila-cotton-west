@@ -10,7 +10,7 @@ export default function Contact() {
   const { name, nameGu, phone, tel, whatsapp, email, mapsUrl } = useSite();
   const address = useAddress();
   const { t, pick } = useLang();
-  useTitle(t('contact'), `Contact ${name} – GIDC, Motipura, Himatnagar, Gujarat 383001.`);
+  useTitle(t('contact'), `Contact ${name}, Motipura, Himatnagar, Gujarat 383001: call, WhatsApp or send an enquiry for cotton mattresses, cushions, pillows and cotton.`);
 
   const [f, setF] = useState({ name: '', phone: '', email: '', message: '' });
   const [st, setSt] = useState({ busy: false, ok: false, err: '' });
