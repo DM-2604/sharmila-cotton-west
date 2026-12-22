@@ -29,9 +29,11 @@ export default function BillView() {
   const [ewbErrors, setEwbErrors] = useState(null);   // { errors, warnings } when not eligible
   const [ewbConfirm, setEwbConfirm] = useState(null); // { warnings, mode } before creating
   const [ewbTest, setEwbTest] = useState(null);       // sandbox result
+  const [ewbChecked, setEwbChecked] = useState(false); // user ticked "I have checked these details"
   const [jsonDialog, setJsonDialog] = useState(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   usePortalTitle(bill ? `Bill ${bill.bill_no}` : 'Bill');
+  useEffect(() => { setEwbChecked(false); }, [bill?.updated_at]);
   useEffect(() => { if (bill) document.title = `${bill.bill_no.replace(/\//g, '-')} · ${bill.party_name}`; }, [bill]);
 
   if (loading && !bill) return <><div className="ph-back" style={{ marginBottom: 12 }}><BackButton /></div><Loading /></>;
@@ -156,11 +158,17 @@ export default function BillView() {
                     <EwbIssues list={check.data.errors} id={id} locked={locked} isAdmin={isAdmin} />
                   </div>
             )}
-            {ewbOpen && check.data?.eligible && check.data.preview && <EwbDetails p={check.data.preview} warnings={check.data.warnings} mode={check.data.mode} />}
+            {ewbOpen && check.data?.eligible && check.data.preview && <>
+              <EwbDetails p={check.data.preview} warnings={check.data.warnings} mode={check.data.mode} />
+              <label className="ewb-tick">
+                <input type="checkbox" checked={ewbChecked} onChange={e => setEwbChecked(e.target.checked)} />
+                <span>I have checked these details{check.data.mode === 'production' ? ' (a real e-way bill will be created)' : ''}</span>
+              </label>
+            </>}
             {bill.status !== 'cancelled' && bill.eway_status !== 'generated' && (
               <div className="acts">
                 {(!ewbOpen || check.data?.eligible || (check.error && !check.data)) && (
-                  <button className="btn btn-primary btn-sm" onClick={createEwb} disabled={!!busy || bill.status !== 'final'}><Icon name="truck" size={16} /> {busy === 'ewb' ? 'Working…' : 'Create e-way bill'}</button>
+                  <button className="btn btn-primary btn-sm" onClick={createEwb} disabled={!!busy || bill.status !== 'final' || (!!check.data?.preview && !ewbChecked)} title={check.data?.preview && !ewbChecked ? 'Tick “I have checked these details” first' : undefined}><Icon name="truck" size={16} /> {busy === 'ewb' ? 'Working…' : 'Create e-way bill'}</button>
                 )}
                 {bill.eway_status === 'json_exported' && <>
                   <button className="btn btn-ghost btn-sm" onClick={() => setJsonDialog({ portal: 'https://ewaybillgst.gov.in' })}>Enter EWB number</button>
